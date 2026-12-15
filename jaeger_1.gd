@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 signal health_changed(current: float, maximum: float)
 signal stamina_changed(current: float, maximum: float, stunned: bool)
-signal hit_taken(softened: bool)
+signal hit_taken(softened: bool, light: bool)
 signal parts_changed(parts: Dictionary)
 signal overload_warning(text: String, level: int)
 signal reactor_blast
@@ -482,13 +482,18 @@ func take_damage(amount: float, stuns := false, kind := "") -> void:
 	health = maxf(health - amount, 0.0)
 	health_changed.emit(health, max_health)
 	crew.on_hit(amount)
-	hit_taken.emit(softened)
-	add_trauma(0.3 if softened else 0.7)
-	_flicker_light()
+	# Spine pricks land on every punch, so they get much lighter feedback than a real hit
+	var spine := kind == "spine"
+	hit_taken.emit(softened, spine)
+	if spine:
+		add_trauma(0.06 if softened else 0.12)
+	else:
+		add_trauma(0.3 if softened else 0.7)
+		_flicker_light()
 
 	if health <= 0.0:
 		_die()
-	elif not softened:
+	elif not softened and not spine:
 		Fx.hit_stop(0.05)
 
 func _pick_zone(kind: String, blocked: bool) -> String:

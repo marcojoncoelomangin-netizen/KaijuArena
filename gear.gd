@@ -7,6 +7,8 @@ const QUICK_LOADOUT := {
 	"weapon_l": "plasma", "weapon_r": "sword", "special": "dragon",
 	"legs": "thrusters", "torso": "plating", "reactor": "reactor2",
 }
+# What the Quick Fight loadout screen picked; survives restarts until changed
+static var quick_loadout: Dictionary = QUICK_LOADOUT.duplicate()
 
 const SPECIAL_NAMES := {"laser": "REACTOR BEAM", "dragon": "DRAGON'S BREATH", "warmachine": "WAR MACHINE"}
 
@@ -77,7 +79,7 @@ func setup(p, jg: Jaeger) -> void:
 			"legs": jg.mods.get("legs", ""), "torso": jg.mods.get("torso", ""),
 			"reactor": jg.mods.get("reactor", "")}
 	else:
-		src = QUICK_LOADOUT
+		src = quick_loadout
 	wl = str(src.get("weapon_l", "fist"))
 	wr = str(src.get("weapon_r", "fist"))
 	special_id = str(src.get("special", ""))
