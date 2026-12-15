@@ -647,6 +647,7 @@ func _enter(new_state: State) -> void:
 		State.WINDUP:
 			state_timer = _windup_for(attack_kind)
 			_animate_windup(state_timer)
+			ImpactFx.sound("whoosh", global_position, 0.6 * mesh.scale.y)
 		State.CHARGE:
 			state_timer = charge_time
 		State.RECOVER:
@@ -757,12 +758,34 @@ func shove(impulse: Vector3, stagger := 0.0) -> void:
 	if stagger > 0.0:
 		apply_stun(stagger)
 
+## Visible flinch and ichor on solid hits. Wind-ups aren't interrupted; the rigged animator takes over when present.
+func _hit_react(amount: float) -> void:
+	var from := real_player.global_position - global_position
+	from.y = 0.0
+	var force := clampf(amount / (max_health * 0.1), 0.3, 1.5)
+	var chest := global_position + Vector3(0, 5.0 * mesh.scale.y, 0) + from.normalized() * 2.5 * mesh.scale.y
+	ImpactFx.fluid(chest, force)
+	if amount >= max_health * 0.08:
+		ImpactFx.wound(self, chest)
+	var anim := get_node_or_null("Animator")
+	if anim != null and anim.has_method("play_hit_react"):
+		anim.play_hit_react(from.normalized(), force)
+		return
+	if state != State.CHASE and state != State.RECOVER or down_time > 0.0:
+		return
+	var tw := _new_pose_tween()
+	tw.tween_property(mesh, "rotation:x", deg_to_rad(10.0 * force), 0.07)
+	tw.tween_property(mesh, "rotation:x", 0.0, 0.3).set_trans(Tween.TRANS_SINE)
+
 func _strike(distance: float) -> void:
 	if distance <= attack_range * 1.3:
 		_hurt(target, attack_damage, false, "slam")
 		Fx.splash(global_position, 1.0)
 	else:
-		print("Kaiju whiffed!")
+		# Whiffed slams still hit the water hard
+		var at := global_position - global_transform.basis.z * attack_range * 0.8
+		ImpactFx.water_burst(at, 1.0 * mesh.scale.y)
+		ImpactFx.sound("thud", at, 0.8)
 
 func _sweep_delayed() -> void:
 	await get_tree().create_timer(0.12).timeout
@@ -989,6 +1012,8 @@ func take_damage(amount: float, dot := false, kind := "punch", hit_pos := Vector
 		apply_stun(1.2)
 		return
 
+	if amount >= max_health * 0.03:
+		_hit_react(amount)
 	# Defensive kaiju brace under sustained pressure
 	if g.personality == "defensive" and brace_cd <= 0.0 and recent_damage > max_health * 0.1 \
 			and (state == State.CHASE or state == State.RECOVER):

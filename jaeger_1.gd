@@ -613,6 +613,15 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 		overload_damage += before - after
 	if before > 0.0 and after <= 0.0:
 		crew.chatter.emit("DAMAGE", "%s DESTROYED" % Jaeger.PART_NAMES[id].to_upper(), Color(1.0, 0.3, 0.2))
+	if not burnout and (before > 50.0 and after <= 50.0 or before > 0.0 and after <= 0.0):
+		# Plating tears away: a visible burst from that side of the frame
+		var side := -1.0 if id.ends_with("_l") else (1.0 if id.ends_with("_r") else 0.0)
+		var hgt := 1.5 if id.begins_with("leg") else (head.position.y if id == "head" else head.position.y * 0.6)
+		var at := global_position + global_transform.basis.x * side * 3.0 + Vector3(0, hgt, 0) \
+			- global_transform.basis.z * 3.0
+		ImpactFx.armour(at, 2.0)
+		ImpactFx.sparks(at, 1.5)
+		ImpactFx.sound("crunch", at, 0.9)
 	if id == "head" and not burnout:
 		_cockpit_warnings(before / 100.0, after / 100.0)
 		if before / 100.0 > HEAD_BLIND and after / 100.0 <= HEAD_BLIND:
