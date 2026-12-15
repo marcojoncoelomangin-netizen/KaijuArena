@@ -14,6 +14,7 @@ var fill := StyleBoxFlat.new()
 var back := StyleBoxFlat.new()
 var stamina_fill := StyleBoxFlat.new()
 var flash_tween: Tween
+var spine_tween: Tween
 
 # ---------- Jaeger / kaiju ----------
 var player_ref: Node
@@ -177,18 +178,27 @@ func _on_health_changed(current: float, maximum: float) -> void:
 		fill.bg_color = Color.RED
 	label.text = "%s  %d / %d" % [jaeger_name, current, maximum]
 
-func _on_hit_taken(softened: bool, light := false) -> void:
-	if light and flash_tween and flash_tween.is_running() and flash.color.a > 0.1:
-		return                                # don't let a spine prick override a real hit flash
+func _on_hit_taken(softened: bool, kind := "") -> void:
+	if kind == "spine":
+		# No screen overlay: just a red blink on the hull readout, so it reads without the noise
+		if spine_tween:
+			spine_tween.kill()
+		label.modulate = Color(1.0, 0.35, 0.3)
+		spine_tween = create_tween()
+		spine_tween.tween_property(label, "modulate", Color.WHITE, 0.3)
+		return
 	if flash_tween:
 		flash_tween.kill()
 	flash.visible = true
-	if light:
-		flash.color = Color(1.0, 0.0, 0.0, 0.03 if softened else 0.09)
+	var fade := 0.35
+	if kind == "spit":
+		# Acid: a green wash that lingers, much weaker when it splashes off the guard
+		flash.color = Color(0.35, 1.0, 0.2, 0.12 if softened else 0.42)
+		fade = 0.45 if softened else 1.1
 	else:
 		flash.color = Color(0.5, 0.7, 1.0, 0.15) if softened else Color(1.0, 0.0, 0.0, 0.45)
 	flash_tween = create_tween()
-	flash_tween.tween_property(flash, "color:a", 0.0, 0.2 if light else 0.35)
+	flash_tween.tween_property(flash, "color:a", 0.0, fade).set_ease(Tween.EASE_IN)
 	flash_tween.tween_callback(func(): flash.visible = false)
 
 func _on_stamina_changed(current: float, maximum: float, stunned: bool) -> void:

@@ -32,6 +32,7 @@ const BEAM_FIRE_DRAIN := 30.0
 const BEAM_TICK := 0.2
 const BEAM_DAMAGE := 0.7           # x punch damage per tick (10 ticks)
 const BEAM_COOLDOWN := 14.0
+const BEAM_STUN_HOLD := 0.45       # seconds of stun refreshed by every tick that hits
 
 # ---------- Dragon's Breath ----------
 const FLAME_TIME := 3.0
@@ -63,6 +64,7 @@ var spec_cd := 0.0
 var spec_state := "idle"           # idle, charging, firing, flaming
 var spec_t := 0.0
 var tick_t := 0.0
+var beam_stunned := false          # announced the stun for this firing
 var bloom := 0.0
 var punch_bloom := 0.0
 var projectiles: Array = []
@@ -257,6 +259,11 @@ func _beam_damage() -> void:
 	for i in 25:
 		if _kaiju_hit(origin + dir * (2.0 + 2.5 * i), k, 1.2):
 			k.take_damage(float(player.punch_damage) * BEAM_DAMAGE, true, "beam")
+			# Pinned while the beam is on it; the stun lingers a moment after the beam stops
+			k.apply_stun(BEAM_STUN_HOLD)
+			if not beam_stunned:
+				beam_stunned = true
+				player.crew.chatter.emit("REACTOR", "BEAM ON TARGET: KAIJU STUNNED", Color(0.5, 0.9, 1.0))
 			Fx.splash(k.global_position, 0.5)
 			return
 
@@ -508,6 +515,7 @@ func _physics_process(delta: float) -> void:
 				_end_laser()
 			elif spec_t <= 0.0:
 				spec_state = "firing"
+				beam_stunned = false
 				spec_t = BEAM_FIRE
 				tick_t = 0.0
 				orb.visible = false

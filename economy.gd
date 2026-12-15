@@ -31,7 +31,7 @@ const TECH := {
 const ITEMS := {
 	"plasma":     {"name": "Plasma Cannon Arm",  "kind": "weapon",  "tech": "plasma",       "price": 220.0, "desc": "Replaces a fist with a plasma gun."},
 	"sword":      {"name": "Blade Arm",          "kind": "weapon",  "tech": "blade",        "price": 200.0, "desc": "Replaces a fist with a heavy sword."},
-	"laser":      {"name": "Reactor Beam",       "kind": "special", "tech": "reactor_beam", "price": 400.0, "desc": "Charged chest laser. Huge damage, but you are rooted and drained."},
+	"laser":      {"name": "Reactor Beam",       "kind": "special", "tech": "reactor_beam", "price": 400.0, "desc": "Charged chest laser. Huge damage and stuns the kaiju while on target, but you are rooted and drained."},
 	"dragon":     {"name": "Dragon's Breath",    "kind": "special", "tech": "dragon",       "price": 300.0, "desc": "Shoulder flamers. Sets the kaiju on fire. Usable with any action."},
 	"warmachine": {"name": "War Machine",        "kind": "special", "tech": "warmachine",   "price": 350.0, "desc": "Heavy cannon. Stuns, but bad bloom: don't punch or move."},
 	"thrusters":  {"name": "Leg Thrusters",      "kind": "part", "slot": "legs",    "tech": "thrusters", "price": 250.0, "desc": "Dash in any direction."},
