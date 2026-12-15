@@ -386,7 +386,9 @@ func _strike(pos: Vector3, marker: Node3D) -> void:
 	_root.add_child(bolt)
 	bolt.global_position = pos + Vector3(0, 40, 0)
 	get_tree().create_timer(0.18).timeout.connect(bolt.queue_free)
-	Fx.splash(pos, 1.0)
+	var fx = get_node_or_null("/root/Fx")      # by path: this script is preloaded by global classes
+	if fx != null:
+		fx.splash(pos, 1.0)
 
 	lightning_strike.emit(pos, LIGHTNING_RADIUS, LIGHTNING_DAMAGE)
 	for grp in ["player", "kaiju", "boats"]:

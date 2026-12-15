@@ -3,6 +3,8 @@ extends Node
 ## before the Jaeger and kaiju run their _ready().
 ## Debug: `godot -- --map=rural --weather=fog` forces a map/weather in any fight.
 
+const WeatherScript = preload("res://weather.gd")
+
 func _ready() -> void:
 	var arena := get_parent() as Node3D
 	var map_id := ""
@@ -19,8 +21,8 @@ func _ready() -> void:
 			weather_id = arg.trim_prefix("--weather=")
 	if not BattleMaps.MAPS.has(map_id):
 		map_id = BattleMaps.MAPS.keys().pick_random()
-	if not Weather.TYPES.has(weather_id):
-		weather_id = Weather.roll(BattleMaps.has_sea(map_id))
+	if not WeatherScript.TYPES.has(weather_id):
+		weather_id = WeatherScript.roll(BattleMaps.has_sea(map_id))
 
 	var map := BattleMaps.create(map_id)
 	BattleMaps.current = map

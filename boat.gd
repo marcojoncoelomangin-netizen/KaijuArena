@@ -45,7 +45,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_move(delta)
 	var t := Time.get_ticks_msec() * 0.001
-	var rough := 0.5 + 2.0 * Weather.water_roughness()          # storms toss boats harder
+	var w = get_node_or_null("/root/Weather")               # by path: Boat is a global class
+	var rough: float = 0.5 + 2.0 * (float(w.water_roughness()) if w != null else 0.0)   # storms toss boats harder
 	global_position.y = Fx.WATER_LEVEL + sin(t * 1.6 + phase) * 0.3 * rough
 	visual.rotation.z = sin(t * 1.3 + phase) * 0.05 * rough
 	visual.rotation.x = cos(t * 1.1 + phase) * 0.03
