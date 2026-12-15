@@ -34,6 +34,14 @@ const HIT_ZONES := {
 	"sweep":  {"leg_l": 0.40, "leg_r": 0.40, "torso": 0.20},
 	"charge": {"torso": 0.40, "head": 0.10, "arm_l": 0.10, "arm_r": 0.10, "leg_l": 0.15, "leg_r": 0.15},
 	"spit":   {"head": 0.35, "torso": 0.35, "arm_l": 0.15, "arm_r": 0.15},
+	# Physical holds and bites go for what they can reach
+	"grab":   {"arm_l": 0.35, "arm_r": 0.35, "torso": 0.30},
+	"bite":   {"head": 0.35, "arm_l": 0.25, "arm_r": 0.25, "torso": 0.15},
+	"drag":   {"arm_l": 0.30, "arm_r": 0.30, "leg_l": 0.20, "leg_r": 0.20},
+	"shove":  {"torso": 0.60, "arm_l": 0.20, "arm_r": 0.20},
+	"pin":    {"torso": 0.50, "leg_l": 0.25, "leg_r": 0.25},
+	"maul":   {"head": 0.30, "torso": 0.40, "arm_l": 0.15, "arm_r": 0.15},
+	"throw":  {"torso": 0.40, "leg_l": 0.30, "leg_r": 0.30},
 }
 
 @export_group("Movement")

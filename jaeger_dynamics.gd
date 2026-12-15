@@ -101,7 +101,7 @@ func tick(delta: float, want_brace: bool) -> void:
 		down -= delta
 		if Input.is_action_just_pressed("dash"):
 			var side := Input.get_axis("move_left", "move_right")
-			if side != 0.0 and p.stamina >= ROLL_COST:
+			if side != 0.0 and p.stamina >= ROLL_COST and not held:
 				_roll(side)
 			else:
 				down -= GETUP_MASH

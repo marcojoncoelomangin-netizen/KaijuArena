@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 signal health_changed(current: float, maximum: float)
 
-enum State { CHASE, WINDUP, CHARGE, RECOVER, RETREAT, BRACE, FLEE }
+enum State { CHASE, WINDUP, CHARGE, RECOVER, RETREAT, BRACE, FLEE, GRAPPLE }
 enum Attack { SLAM, SWEEP, CHARGE, SPIT }
 
 # Quick Fight testing: force a species or personality ("" = random)
@@ -11,7 +11,8 @@ const QUICK_FIGHT_PERSONALITY := ""
 
 const ATTACK_NAMES := ["slam", "sweep", "charge", "spit"]
 # Push behind each attack per unit of kaiju mass (1.0 mass = a baseline Jaeger)
-const ATTACK_FORCE := {"slam": 0.55, "sweep": 0.75, "charge": 0.95, "spit": 0.08}
+const ATTACK_FORCE := {"slam": 0.55, "sweep": 0.75, "charge": 0.95, "spit": 0.08,
+	"grab": 0.2, "bite": 0.3, "drag": 0.3, "shove": 0.85, "pin": 0.4, "maul": 0.3}
 const CRIT_RADIUS := 1.7
 const CRIT_LIFE := 5.0
 const MAX_CRITS := 2
@@ -139,6 +140,7 @@ var stun_time := 0.0
 var down_time := 0.0              # knocked off its feet by the Jaeger
 var down_side := 1.0
 var held := false                 # in the Jaeger's grip
+var grapple: KaijuGrapple         # grabs, bites, pins (kaiju_grapple.gd)
 var fire: CPUParticles3D
 
 @onready var mesh: MeshInstance3D = $MeshInstance3D
@@ -163,6 +165,9 @@ func _ready() -> void:
 		display_name = "%s  [%s]" % [g.name, g.designation]
 
 	_apply_genome(power)
+	grapple = KaijuGrapple.new()
+	add_child(grapple)
+	grapple.setup(self)
 	max_health = health
 	health = maxf(max_health * float(g.get("health_frac", 1.0)), max_health * 0.05)
 
@@ -241,11 +246,20 @@ func _apply_genome(power: float) -> void:
 
 # ---------- Queries used by other scripts ----------
 func is_winding_up() -> bool:
-	return state == State.WINDUP or state == State.CHARGE
+	return state == State.WINDUP or state == State.CHARGE or grapple.winding_up()
 
 ## Name of the attack being telegraphed (for parry prompts)
 func incoming_kind() -> String:
+	if grapple.active():
+		return grapple.kind
 	return ATTACK_NAMES[attack_kind]
+
+func enter_grapple() -> void:
+	state = State.GRAPPLE
+
+func exit_grapple(_exposed: bool) -> void:
+	if state == State.GRAPPLE:
+		_enter(State.RECOVER)
 
 func behaviour_text() -> String:
 	var bits: Array = [KaijuGenome.PERSONALITIES[g.personality].label]
@@ -382,6 +396,12 @@ func _physics_process(delta: float) -> void:
 				flee_cd = 10.0
 				_enter(State.CHASE)
 
+		State.GRAPPLE:
+			desired = grapple.tick(delta, dir, distance)
+			accel = 30.0
+			if desired.dot(dir) < 0.0:
+				face = dir                    # backs away while dragging, still facing its prey
+
 	velocity.x = move_toward(velocity.x, desired.x, accel * delta)
 	velocity.z = move_toward(velocity.z, desired.z, accel * delta)
 
@@ -403,6 +423,7 @@ func _physics_process(delta: float) -> void:
 		real_player.add_trauma(clampf(1.0 - d / 80.0, 0.0, 0.4))
 
 func _tick_timers(delta: float) -> void:
+	grapple.tick_timers(delta)
 	attack_timer -= delta
 	retreat_timer -= delta
 	state_timer -= delta
@@ -567,6 +588,8 @@ func _can(attack_id: String) -> bool:
 	return g.attacks.has(attack_id)
 
 func _choose_attack(distance: float) -> bool:
+	if grapple.choose(distance):
+		return true
 	var options: Array = []
 	if _can("slam") and distance <= attack_range * 1.1:
 		options.append(Attack.SLAM)
@@ -940,6 +963,8 @@ func take_damage(amount: float, dot := false, kind := "punch", hit_pos := Vector
 		return
 
 	recent_damage += amount
+	if grapple.holding() and amount >= max_health * 0.05:
+		grapple.on_kaiju_hit(true)                    # a solid blow makes it let go
 	if kind != "naval":
 		since_hit = 0.0
 		hit_timer = 3.0
@@ -991,6 +1016,7 @@ func _consider_flee() -> void:
 func _escape() -> void:
 	if escaping or dead:
 		return
+	grapple.abort()
 	escaping = true
 	remove_from_group("kaiju")
 	$CollisionShape3D.set_deferred("disabled", true)
@@ -1037,6 +1063,7 @@ func is_vulnerable() -> bool:
 func knockdown(duration: float) -> void:
 	if dead or escaping:
 		return
+	grapple.abort()
 	var was_down := down_time > 0.0
 	down_time = maxf(down_time, duration)
 	if state == State.WINDUP or state == State.CHARGE or state == State.FLEE or state == State.BRACE:
@@ -1082,6 +1109,7 @@ func apply_burn(dps: float, duration: float) -> void:
 func apply_stun(duration: float) -> void:
 	if dead or escaping:
 		return
+	grapple.abort()
 	stun_time = maxf(stun_time, duration)
 	if state == State.WINDUP or state == State.CHARGE or state == State.FLEE or state == State.BRACE:
 		if state == State.FLEE:
@@ -1145,6 +1173,7 @@ func report() -> Dictionary:
 
 # ---------- Death ----------
 func die() -> void:
+	grapple.abort()
 	if pose_tween:
 		pose_tween.kill()
 	burn_time = 0.0

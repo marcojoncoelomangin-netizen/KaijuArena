@@ -76,7 +76,13 @@ func _process(_delta: float) -> void:
 	var p_text := ""
 	var m := -1.0
 	var melee = player.get("melee")
-	if dyn.down > 0.0:
+	var k := get_tree().get_first_node_in_group("kaiju")
+	var gr = k.get("grapple") if k != null else null
+	if gr != null and gr.active():
+		var gp: Array = gr.hud_prompt()
+		p_text = gp[0]
+		m = gp[1]
+	elif dyn.down > 0.0:
 		p_text = "DOWN: mash SPACE to rise  |  A/D + SPACE to roll clear"
 		m = 1.0 - dyn.down / JaegerDynamics.DOWN_TIME
 	elif melee != null:
