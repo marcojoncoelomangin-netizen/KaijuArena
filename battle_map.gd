@@ -17,7 +17,7 @@ const STRUCTURE_LAYER := 1 << 2      # physics layer 3
 
 var map_id := ""
 var water_rect := Rect2()             # xz area that is sea (empty = landlocked)
-var land_y := Fx.WATER_LEVEL + 0.3
+var land_y: float = Fx.WATER_LEVEL + 0.3   # typed: Fx <-> BattleMaps cycle breaks inference on fresh import
 var player_spawn := Vector3(0, 10, 20)
 var kaiju_spawn := Vector3(0, 1, -30)
 
