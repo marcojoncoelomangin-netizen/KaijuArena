@@ -127,6 +127,7 @@ var charge_time := 0.0
 var charge_hit := false
 var projectiles: Array = []
 var crits: Array = []
+var crit_spots: Array = CRIT_SPOTS
 var crit_timer := 4.0
 
 var burn_time := 0.0
@@ -222,6 +223,7 @@ func _apply_genome(power: float) -> void:
 		attack_cooldown *= 1.15
 	attack_cooldown *= lerpf(1.0, 0.9, float(g.get("intelligence", 0.0)))   # smarter kaiju recover faster
 
+	crit_spots = KaijuModel.build(mesh, tail, g)   # procedural body; weak points sit on its parts
 	mesh.scale = Vector3.ONE * sc
 	tail.scale = Vector3.ONE * sc
 	tail.position *= sc
@@ -814,7 +816,7 @@ func _spawn_crit(life: float, force := "") -> void:
 	for c in crits:
 		used.append(c.spot)
 	var open_spots: Array = []
-	for i in CRIT_SPOTS.size():
+	for i in crit_spots.size():
 		if not used.has(i):
 			open_spots.append(i)
 	var spot: int = open_spots.pick_random()
@@ -831,7 +833,7 @@ func _spawn_crit(life: float, force := "") -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = Color(1.0, 0.9, 0.2) if ctype == "stun" else Color(1.0, 0.12, 0.08)
 	node.material_override = m
-	node.position = CRIT_SPOTS[spot]
+	node.position = crit_spots[spot]
 	node.visible = _targeting_online()
 	mesh.add_child(node)
 	crits.append({"node": node, "ctype": ctype, "life": life, "spot": spot})

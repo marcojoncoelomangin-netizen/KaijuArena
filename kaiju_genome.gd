@@ -127,6 +127,8 @@ static func generate(power := 1.0, id := 0, species := "", personality := "", th
 		"mutations": [], "observed": [], "history": [], "injuries": {},
 				"health_frac": 1.0, "intelligence": clampf((threat - 1.0) * 0.15, 0.0, 0.6),
 		"encounters": 0, "escapes": 0, "kills": 0,
+		# Drives KaijuModel so the same body comes back every encounter
+		"look_seed": randi() % 2147483647,
 	}
 
 static func summary(g: Dictionary) -> String:
