@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const WeatherScript = preload("res://weather.gd")
+
 var hangar_jaeger: Jaeger = null
 const SLOT_NAMES := {"weapon_l": "Left weapon [Q]", "weapon_r": "Right weapon [E]",
 	"special": "Special", "legs": "Legs", "torso": "Torso", "reactor": "Reactor"}
@@ -642,7 +644,7 @@ func _db_detail(g: Dictionary) -> void:
 func _conditions(m: Dictionary) -> void:
 	BattleMaps.ensure(m)
 	actions.add_child(UiStyle.para("Battlefield: %s   Weather: %s" % [BattleMaps.label_of(m.map),
-		Weather.forecast_text(m.weather)], UiStyle.SIZE_BODY - 1, _weather_color(m.weather)))
+		WeatherScript.forecast_text(m.weather)], UiStyle.SIZE_BODY - 1, _weather_color(m.weather)))
 
 # Top-bar forecast for the newest open alert (each mission keeps its own weather)
 func _weather_stat() -> void:
@@ -652,7 +654,7 @@ func _weather_stat() -> void:
 		return
 	var a: Dictionary = open.back()
 	BattleMaps.ensure(a)
-	_stat("Weather", "%s: %s" % [a.city_name, Weather.label_of(a.weather)], _weather_color(a.weather))
+	_stat("Weather", "%s: %s" % [a.city_name, WeatherScript.label_of(a.weather)], _weather_color(a.weather))
 
 func _weather_color(weather_id: String) -> Color:
 	match weather_id:
