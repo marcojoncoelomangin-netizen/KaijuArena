@@ -18,49 +18,6 @@ func _go(v: String) -> void:
 	ui.view = v
 	ui._refresh()
 
-# ---------- Battle summary ----------
-func build_summary() -> void:
-	var gs := _gs()
-	var s: Dictionary = gs.last_summary
-	var head := "%s\n%s vs %s" % [s.title, s.jaeger, s.kaiju]
-	if s.where != "":
-		head += " at %s" % s.where
-	ui._label(head)
-	var t := "Hull %d%% -> %d%%" % [int(s.hull_before), int(s.hull_after)]
-	if s.played:
-		t += "   Damage taken %d" % int(s.damage_taken)
-	if s.rows.size() == 2 and float(s.drift_after) > 0.0:
-		t += "\nDrift %d%% -> %d%%   Kills together: %d" % [int(s.drift_before), int(s.drift_after), int(s.kills_together)]
-	ui._label(t)
-	if not s.lines.is_empty():
-		ui._label("WHAT HAPPENED\n- " + "\n- ".join(s.lines.slice(0, 8)))
-
-	ui._label("PILOTS")
-	for r in s.rows:
-		var p: Pilot = r.pilot
-		var line := "%s (%s seat)  %s" % [p.name, r.seat, r.status]
-		if s.played:
-			var acc := "%d/%d hits" % [r.hits, r.swings]
-			line += "\n  %s, %d damage, %d weak points, peak fear %d%%" % [acc, int(r.damage), r.crits, int(r.peak_fear)]
-		if not (p.kia or str(r.status).begins_with("Killed")):
-			line += "\n  +%d XP   Level %d   %s" % [int(r.xp), p.level, p.emotional_state()]
-		for n in r.notes:
-			line += "\n  * " + n
-		ui._label(line)
-		if p.pending_picks > 0 and not p.pick_offer.is_empty() and not p.kia:
-			trait_choice(p)
-		if p.prestige_unlocked and p.prestige == "" and not p.kia:
-			prestige_choice(p)
-
-	for u in s.unlocks:
-		ui._label(u)
-	for j in gs.living_jaegers():
-		if j.name == s.jaeger and not gs.life.pending_veteran(j).is_empty():
-			veteran_choice(j)
-	ui._button("Continue", func():
-		gs.last_summary = {}
-		_go("command"))
-
 # ---------- Trait choices (shared by the summary and the pilot screen) ----------
 func trait_choice(p: Pilot) -> void:
 	var partner: Pilot = null

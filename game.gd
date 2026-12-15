@@ -76,6 +76,18 @@ func end_fight(won: bool, outcome := "") -> void:
 		# A silent Jaeger isn't destroyed: recovery crews tow it home with whatever hull it has
 		var hull: float = p.health if ((won or scav or escaped or silent) and p) else 0.0
 		GameState.finish_arena(won, hull, outcome)
+		# Campaign fights end on the battle recap (result, pilot stats and trait picks)
+		if not GameState.last_summary.is_empty():
+			_close_overlay()
+			overlay = CanvasLayer.new()
+			overlay.layer = 50
+			add_child(overlay)
+			var recap := BattleRecap.new()
+			overlay.add_child(recap)
+			recap.setup(GameState.last_summary, func():
+				GameState.last_summary = {}
+				to_command())
+			return
 		if scav and not silent:
 			if won:
 				_open_overlay("SALVAGE COMPLETE", "The crew is hauling the samples aboard.",

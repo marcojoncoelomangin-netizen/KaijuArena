@@ -72,6 +72,22 @@ func _on_city_clicked(id: String) -> void:
 	selected_city = id
 	_refresh()
 
+# Auto-resolved fights get the same recap screen as played ones, over the command screen
+var recap_layer: CanvasLayer
+func _show_recap() -> void:
+	if recap_layer != null:
+		return
+	recap_layer = CanvasLayer.new()
+	recap_layer.layer = 20
+	add_child(recap_layer)
+	var recap := BattleRecap.new()
+	recap_layer.add_child(recap)
+	recap.setup(GameState.last_summary, func():
+		GameState.last_summary = {}
+		recap_layer.queue_free()
+		recap_layer = null
+		_refresh())
+
 func _set_view(v: String) -> void:
 	db_selected = -1
 	hangar_jaeger = null
@@ -138,8 +154,7 @@ func _refresh() -> void:
 
 	# A fight just ended, or a decision is waiting: these come before everything else
 	if not gs.last_summary.is_empty():
-		pv.build_summary()
-		return
+		_show_recap()
 	if not gs.events.queue.is_empty():
 		pv.build_event()
 		return
