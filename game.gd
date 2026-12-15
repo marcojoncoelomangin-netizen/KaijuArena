@@ -167,42 +167,4 @@ func _close_overlay() -> void:
 
 # options = [["Button text", callable], ...]
 func build_menu(parent: Node, title: String, subtitle: String, options: Array, dim := 0.65) -> Control:
-	var root := Control.new()
-	parent.add_child(root)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.04, 0.07, dim)
-	root.add_child(bg)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var center := CenterContainer.new()
-	root.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
-	center.add_child(box)
-
-	var t := Label.new()
-	t.text = title
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 28)
-	box.add_child(t)
-
-	if subtitle != "":
-		var s := Label.new()
-		s.text = subtitle
-		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		s.custom_minimum_size = Vector2(320, 0)
-		s.add_theme_font_size_override("font_size", 12)
-		box.add_child(s)
-
-	for opt in options:
-		var b := Button.new()
-		b.text = opt[0]
-		b.custom_minimum_size = Vector2(150, 22)
-		b.pressed.connect(opt[1])
-		box.add_child(b)
-	return root
+	return UiStyle.build_menu(parent, title, subtitle, options, dim)

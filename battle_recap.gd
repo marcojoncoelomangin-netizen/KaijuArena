@@ -14,6 +14,7 @@ var detail: Label
 func setup(summary: Dictionary, done: Callable) -> void:
 	s = summary
 	on_continue = done
+	theme = UiStyle.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()

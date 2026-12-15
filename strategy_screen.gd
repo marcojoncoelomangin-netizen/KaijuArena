@@ -10,6 +10,8 @@ var actions: VBoxContainer
 var view := "command"
 var selected_city := ""
 var pv: PilotViews
+var top_bar: HBoxContainer
+var into: Container           # where _label/_button add (the action list, or a grid inside it)
 
 func _ready() -> void:
 	pv = PilotViews.new(self)
@@ -18,51 +20,66 @@ func _ready() -> void:
 		GameState.new_game()
 	GameState.changed.connect(_refresh)
 
-	var root := Control.new()
-	add_child(root)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var bg := ColorRect.new()
-	bg.color = Color(0.03, 0.05, 0.08)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(bg)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var root := UiStyle.screen_root(self)
+	UiStyle.backdrop(root).mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 8)
+		margin.add_theme_constant_override("margin_" + side, 5)
 	root.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 5)
+	margin.add_child(outer)
+
+	# Top bar: the numbers you check every turn
+	var top := UiStyle.panel(UiStyle.PANEL, UiStyle.BORDER, 3.0)
+	outer.add_child(top)
+	top_bar = HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 14)
+	top.add_child(top_bar)
+
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	margin.add_child(row)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 5)
+	outer.add_child(row)
 
 	# Left column: the map, with its own reserved space (nothing can overlap it)
+	var map_frame := UiStyle.panel(UiStyle.PANEL_DEEP, UiStyle.BORDER_DIM, 2.0)
+	map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(map_frame)
 	var map := preload("res://map_view.gd").new()
-	map.custom_minimum_size = Vector2(240, 0)
+	map.custom_minimum_size = Vector2(210, 0)
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map.city_clicked.connect(_on_city_clicked)
-	row.add_child(map)
+	map_frame.add_child(map)
 
-	# Right column: status text on top, buttons below
-	var side_col := VBoxContainer.new()
-	side_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side_col.add_theme_constant_override("separation", 6)
-	row.add_child(side_col)
-
+	# Middle column: status readout
+	var info_frame := UiStyle.panel()
+	info_frame.custom_minimum_size = Vector2(178, 0)
+	row.add_child(info_frame)
 	info = RichTextLabel.new()
 	info.bbcode_enabled = true
+	info.scroll_active = true
+	for k in ["normal_font_size", "bold_font_size"]:
+		info.add_theme_font_size_override(k, UiStyle.SIZE_BODY - 1)
 	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	side_col.add_child(info)
+	info_frame.add_child(info)
 
+	# Right column: the current view's actions
+	var act_frame := UiStyle.panel()
+	act_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(act_frame)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	side_col.add_child(scroll)
+	act_frame.add_child(scroll)
 
 	actions = VBoxContainer.new()
+	into = actions
 	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_theme_constant_override("separation", 4)
 	scroll.add_child(actions)
 	if not GameState.game_over: SaveGame.save()
 
@@ -97,50 +114,67 @@ func _set_view(v: String) -> void:
 func _refresh() -> void:
 	var gs := GameState
 
-	# ---------- Info panel ----------
-	var t := "[b]%s[/b]\n" % gs.clock_text()
-	t += "Funds: %d    Confidence: %d%%\n\n" % [int(gs.funds), int(gs.confidence)]
-	t += "Kaiju threat: %s (x%.2f)\n" % [gs.threat_label(), gs.threat_level()]
+	# ---------- Top bar ----------
+	for c in top_bar.get_children():
+		c.queue_free()
+	top_bar.add_child(UiStyle.label("PPDC COMMAND", UiStyle.SIZE_HEADING, UiStyle.ACCENT))
+	_stat("", gs.clock_text(), UiStyle.TEXT)
+	_stat("Funds", str(int(gs.funds)), UiStyle.GOLD)
+	_stat("Confidence", "%d%%" % int(gs.confidence),
+		UiStyle.GOOD if gs.confidence >= 50.0 else (UiStyle.GOLD if gs.confidence >= 25.0 else UiStyle.BAD))
+	var tl: float = gs.threat_level()
+	_stat("Threat", "%s x%.2f" % [gs.threat_label(), tl],
+		UiStyle.GOOD if tl < 1.2 else (UiStyle.GOLD if tl < 1.6 else UiStyle.BAD))
 
-	t += "[b]JAEGERS[/b]\n"
+	# ---------- Info panel ----------
+	var t := ""
+	t += _h("JAEGERS")
 	for j in gs.jaegers:
-		t += "%s (%s) hull %d%%  [%s]%s" % [j.name, gs.domes[j.home].name, int(j.hull),
-			j.status_name(), " RUSH" if j.rush else ""]
-		if j.status in [Jaeger.Status.DEPLOYING, Jaeger.Status.RETURNING, Jaeger.Status.REPAIRING, Jaeger.Status.TRANSFERRING]:
-			t += " until %.0fh" % j.busy_until
-		t += "\n"
-		if j.status != Jaeger.Status.DESTROYED and j.part_missing() > 0.0:
-			t += "   %s%s\n" % [j.parts_short(), "  SCORCHED" if j.burnout > 0.0 else ""]
+		var dead: bool = j.status == Jaeger.Status.DESTROYED
+		var sc := "#7dffb0" if j.status == Jaeger.Status.READY else ("#ff6a55" if dead else "#ffd866")
+		t += "[b]%s[/b]  [color=%s]%s[/color]%s\n" % [j.name, sc, j.status_name(),
+			" [color=#ffd866]RUSH[/color]" if j.rush else ""]
+		if not dead:
+			var hc := "#7dffb0" if j.hull >= 70.0 else ("#ffd866" if j.hull >= 35.0 else "#ff6a55")
+			t += "[color=#9fb4c8]  hull [/color][color=%s]%d%%[/color][color=#9fb4c8]  %s[/color]" % [hc, int(j.hull), gs.domes[j.home].name.replace("Shatterdome ", "")]
+			if j.status in [Jaeger.Status.DEPLOYING, Jaeger.Status.RETURNING, Jaeger.Status.REPAIRING, Jaeger.Status.TRANSFERRING]:
+				t += "[color=#9fb4c8]  until %.0fh[/color]" % j.busy_until
+			t += "\n"
+			if j.part_missing() > 0.0:
+				t += "[color=#9fb4c8]  %s[/color]%s\n" % [j.parts_short(), "  [color=#ff8a55]SCORCHED[/color]" if j.burnout > 0.0 else ""]
 	if gs.pending_picks_total() > 0:
-		t += "[color=yellow]Pilots have trait choices waiting![/color]\n"
-	t += "\n[b]DOMES[/b]\n"
+		t += "[color=#ffd866]Pilots have trait choices waiting![/color]\n"
+
+	t += _h("ACTIVE KAIJU")
+	if gs.open_alerts().is_empty():
+		t += "[color=#9fb4c8]All quiet.[/color]\n"
+	for a in gs.open_alerts():
+		t += "[b]%s[/b] at %s  x%.2f\n" % [a.kaiju_name, a.city_name, gs.kaiju_power(a, gs.clock)]
+		t += "[color=#9fb4c8]  response en route[/color]\n" if a.assigned != null else "[color=#ff6a55]  UNANSWERED[/color]\n"
+
+	t += _h("DOMES")
 	for id in gs.domes:
 		var d: Dictionary = gs.domes[id]
-		t += "%s: fund %d, bay Lv%d\n" % [d.name, int(d.fund), d.bay]
-	
+		t += "%s  [color=#9fb4c8]fund %d, bay Lv%d[/color]\n" % [d.name, int(d.fund), d.bay]
+
 	var eco := gs.eco
-	t += "\n[b]RESEARCH[/b]\n"
+	t += _h("RESEARCH")
 	if eco.current != "":
-		t += "%s: %d/%d pts\n" % [Economy.TECH[eco.current].name, int(eco.progress.get(eco.current, 0.0)),
+		t += "%s  [color=#9fb4c8]%d/%d pts[/color]\n" % [Economy.TECH[eco.current].name, int(eco.progress.get(eco.current, 0.0)),
 			int(Economy.TECH[eco.current].cost)]
 	else:
-		t += "idle\n"
+		t += "[color=#9fb4c8]Idle[/color]\n"
 	var mats := []
 	for m in eco.materials:
 		if int(eco.materials[m]) > 0:
 			mats.append("%d %s" % [int(eco.materials[m]), Economy.MATERIALS[m].name])
 	if not mats.is_empty():
-		t += "Materials: " + ", ".join(mats) + "\n"
-		
-	t += "\n[b]ACTIVE KAIJU[/b]\n"
-	for a in gs.open_alerts():
-		t += "%s at %s: power x%.2f" % [a.kaiju_name, a.city_name, gs.kaiju_power(a, gs.clock)]
-		t += "  (response en route)\n" if a.assigned != null else "  (UNANSWERED)\n"
+		t += "[color=#9fb4c8]Materials: %s[/color]\n" % ", ".join(mats)
 
-	t += "\n[b]LOG[/b]\n"
+	t += _h("LOG")
 	for m in gs.messages.slice(0, 8):
-		t += m + "\n"
-	info.text = t
+		t += "[color=#c8d4e0]%s[/color]\n" % m
+	info.text = t.strip_edges(true, false)
 
 	# ---------- Action panel ----------
 	for c in actions.get_children():
@@ -193,6 +227,7 @@ func _refresh() -> void:
 	if view == "recruit":
 		pv.build_recruit()
 		return
+	_label("ORDERS")
 	# Fights waiting to be resolved
 	for j in gs.pending_fights():
 		if j.target.get("scav", false):
@@ -236,11 +271,18 @@ func _refresh() -> void:
 				else:
 					_label("That site is clear. Click another city.")
 		_button("Advance time", gs.advance)
-	var picks := gs.pending_picks_total()
-	_button("Pilots%s" % (" (%d new!)" % picks if picks > 0 else ""), _set_view.bind("pilots"))
 	for j in gs.jaegers:
 		if j.status == Jaeger.Status.ON_SITE:
 			_label("%s is holding at the kill site. Decide on salvage before advancing time." % j.name)
+	_label("OPERATIONS")
+	var picks := gs.pending_picks_total()
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	actions.add_child(grid)
+	into = grid
+	_button("Pilots%s" % (" (%d new!)" % picks if picks > 0 else ""), _set_view.bind("pilots"))
 	_button("Hangar & Transfers", _set_view.bind("hangar"))
 	_button("Shop", _set_view.bind("shop"))
 	_button("Research", _set_view.bind("tech"))
@@ -250,6 +292,7 @@ func _refresh() -> void:
 	_button("Kaiju Database", _set_view.bind("db"))
 	_button("Save Game", _save_game)
 	_button("Main Menu", Game.to_menu)
+	into = actions
 
 # ---------- Domes and repairs view ----------
 func _build_domes() -> void:
@@ -477,20 +520,56 @@ func _build_black() -> void:
 	_button("Back", _set_view.bind("command"))
 
 # ---------- UI helpers ----------
+# Section titles are written in caps ("SHOP   Treasury: 600", "HISTORY\n..."): the caps words
+# become a heading and the rest is body text. Everything else is plain body text.
 func _label(text: String) -> void:
-	var l := Label.new()
-	l.text = text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	actions.add_child(l)
+	var n := 0
+	var first_line := text.get_slice("\n", 0)
+	for w in first_line.split(" ", false):
+		var bare := w.trim_suffix(":")
+		if bare == "&" or (bare.length() >= 2 and bare == bare.to_upper() and bare != bare.to_lower() and bare[0] != "["):
+			n += 1
+		else:
+			break
+	if n == 0:
+		into.add_child(UiStyle.para(text, UiStyle.SIZE_BODY, UiStyle.TEXT))
+		return
+	var head := " ".join(first_line.split(" ", false).slice(0, n))
+	var shown := head.trim_suffix(":")
+	var rest := text.substr(text.find(head) + head.length()).strip_edges()
+	var first_in_view := actions.get_child_count() == 0 or _all_queued(actions)
+	actions.add_child(UiStyle.heading(shown, UiStyle.SIZE_TITLE if first_in_view else UiStyle.SIZE_HEADING,
+		UiStyle.ACCENT if first_in_view else UiStyle.HEADING))
+	if rest != "":
+		actions.add_child(UiStyle.para(rest, UiStyle.SIZE_BODY - 1, UiStyle.MUTED))
+
+func _all_queued(n: Node) -> bool:
+	for c in n.get_children():
+		if not c.is_queued_for_deletion():
+			return false
+	return true
 
 func _button(text: String, callback: Callable, disabled := false) -> void:
 	var b := Button.new()
 	b.text = text
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # long trait/activity text mustn't widen the column
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.disabled = disabled
 	if callback.is_valid():
 		b.pressed.connect(callback)
-	actions.add_child(b)
+	into.add_child(b)
+
+func _stat(name: String, value: String, color: Color) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	if name != "":
+		h.add_child(UiStyle.label(name, UiStyle.SIZE_SMALL + 1, UiStyle.MUTED))
+	h.add_child(UiStyle.label(value, UiStyle.SIZE_BODY, color))
+	top_bar.add_child(h)
+
+func _h(title: String) -> String:
+	return "\n[font_size=%d][color=#8cc0eb]%s[/color][/font_size]\n" % [UiStyle.SIZE_HEADING, title]
+
 func _save_game() -> void:
 	if SaveGame.save():
 		GameState._log("Game saved.")
