@@ -56,6 +56,7 @@ func _ready() -> void:
 	target_drift = jg.drift if jg != null else 72.0
 	s = jg.height / 60.0 if jg != null else 1.0
 	ground = Vector3(player.global_position.x, 0.0, player.global_position.z)
+	ground.y = BattleMaps.ground_y(ground)             # quays and fields are above the seabed
 	fwd = -player.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
