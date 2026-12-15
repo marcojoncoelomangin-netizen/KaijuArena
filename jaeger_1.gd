@@ -101,6 +101,7 @@ var damage_taken_mult := 1.0
 var speed_mult := 1.0
 var crew: Crew
 var gear: Gear
+var dyn: JaegerDynamics
 var base_stats := {}
 
 # Components (0-100). Copied from the Jaeger at the start of a campaign fight.
@@ -149,12 +150,16 @@ func _ready() -> void:
 		health = jg.hull
 		parts = jg.parts.duplicate()
 		head.position.y = jg.head_y()
+	CombatInput.ensure()
 	crew = Crew.new()
 	add_child(crew)
 	crew.setup(self, jg)
 	gear = Gear.new()
 	add_child(gear)
 	gear.setup(self, jg)
+	dyn = JaegerDynamics.new()
+	add_child(dyn)
+	dyn.setup(self, jg)
 	apply_loadout()
 
 	health_changed.emit(health, max_health)
@@ -260,7 +265,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Looking around is allowed once the drift starts, before the drop has finished
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and (not Game.intro or Game.intro_look):
-		rotate_y(-event.relative.x * mouse_sensitivity)
+		dyn.add_yaw(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
 		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-50), deg_to_rad(50))
 	if Game.intro:
@@ -283,6 +288,7 @@ func call_navy() -> void:
 
 func _physics_process(delta: float) -> void:
 	if Game.intro:
+		dyn.tick(delta, false)
 		_move(delta)         # still lets gravity settle you onto the seabed
 		return
 	if crew_lost:
@@ -295,6 +301,7 @@ func _physics_process(delta: float) -> void:
 		dash_cd -= delta
 		evade_timer -= delta
 		regen_delay -= delta
+		dyn.tick(delta, Input.is_action_pressed("brace"))
 		_handle_dash()
 	_move(delta)
 	if not dead:
@@ -306,7 +313,7 @@ func _physics_process(delta: float) -> void:
 # ---------- Movement ----------
 func _move(delta: float) -> void:
 	var input_dir := Vector2.ZERO
-	if stun_timer <= 0.0 and not dead and not Game.intro and not crew_lost:
+	if stun_timer <= 0.0 and not dead and not Game.intro and not crew_lost and dyn.can_control():
 		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	if gear.rooted():
@@ -314,27 +321,33 @@ func _move(delta: float) -> void:
 	var move_speed := speed * (block_speed_multiplier if blocking else 1.0) * crew.move_mult() \
 		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult
 
+	var hv: Vector3
 	if dash_timer > 0.0:
-		velocity.x = dash_dir.x * dash_speed
-		velocity.z = dash_dir.z * dash_speed
+		dyn.set_dash(dash_dir * dash_speed)
+		hv = dyn.hvel + dyn.knock
 	else:
-		velocity.x = direction.x * move_speed
-		velocity.z = direction.z * move_speed
+		# Momentum: the frame speeds up and slows down according to its weight
+		hv = dyn.drive(direction * move_speed, delta)
 		# An unstable reactor makes the controls twitchy
 		if overload_active and instability > 40.0:
 			var jitter := (instability - 40.0) / 60.0 * 4.0
-			velocity.x += randf_range(-1.0, 1.0) * jitter
-			velocity.z += randf_range(-1.0, 1.0) * jitter
+			hv.x += randf_range(-1.0, 1.0) * jitter
+			hv.z += randf_range(-1.0, 1.0) * jitter
+	velocity.x = hv.x
+	velocity.z = hv.z
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
+	var pre_speed := Vector2(velocity.x, velocity.z).length()
 	move_and_slide()
+	if is_on_wall() and not dead:
+		dyn.on_collide(pre_speed, get_wall_normal())
 
 # ---------- Dash ----------
 func _handle_dash() -> void:
 	if gear.rooted():
 		return
-	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0:
+	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0 or not dyn.can_control() or dyn.bracing:
 		return
 	if not Input.is_action_just_pressed("dash") or stamina < dash_cost:
 		return
@@ -383,7 +396,7 @@ func _stun(duration: float) -> void:
 # ---------- Weapons and blocking ----------
 func _handle_punches(delta: float) -> void:
 	punch_lock -= delta
-	var can_act := stun_timer <= 0.0
+	var can_act := stun_timer <= 0.0 and dyn.can_control()
 	var can_block := part("arm_l") > 0.0 or part("arm_r") > 0.0
 	var want_block := can_act and can_block and Input.is_action_pressed("block") \
 		and punch_lock <= 0.0 and (blocking or stamina >= min_stamina_to_block) \
@@ -429,14 +442,20 @@ func _land_punch(side: String) -> void:
 	var hit := false
 	var missed := false
 	var dmg := punch_damage * arm_damage_mult(side) * gear.side_mult(side)
+	var mom := maxf(dyn.momentum(), 0.0)
+	dmg *= 1.0 + 0.35 * mom                           # stepping into a punch puts weight behind it
 	for body in punch_areas[side].get_overlapping_bodies():
 		if body.is_in_group("kaiju"):
 			if randf() < miss_chance():            # damaged head: targeting error
 				missed = true
 				continue
 			body.take_damage(dmg)
+			if body.has_method("shove"):
+				body.shove(-global_transform.basis.z * (2.0 + 6.0 * mom) * dyn.mass, 0.0)
 			crew.record_hit(side, dmg)
 			Fx.splash(body.global_position, 0.8)
+			ImpactFx.fluid(fists[side].global_position - global_transform.basis.z * 3.0, 0.6 + mom)
+			ImpactFx.sound("thud", body.global_position, 0.6 + mom * 0.4)
 			hit = true
 	if hit:
 		crew.on_punch_landed()
@@ -475,6 +494,7 @@ func _update_camera(delta: float) -> void:
 	if legs < 0.7:                                    # poor balance: the view lurches
 		camera.rotation.z += sin(Time.get_ticks_msec() * 0.006) * (0.7 - legs) * 0.08
 	trauma = maxf(trauma - shake_decay * delta, 0.0)
+	camera.rotation += dyn.camera_rotation()
 	camera.position = bob_offset + shake_offset
 
 func _on_footstep() -> void:
@@ -482,6 +502,21 @@ func _on_footstep() -> void:
 	Fx.splash(global_position, 0.4)
 
 # ---------- Damage ----------
+## Physical kaiju hits: damage, then a shove / stagger / knockdown from force against this frame's weight.
+func take_hit(amount: float, stuns: bool, kind: String, force: float, from: Vector3) -> String:
+	if dead:
+		return ""
+	if dyn.down > 0.0:
+		amount *= 1.2                                   # a fallen Jaeger can't roll with the blow
+	take_damage(amount, stuns, kind)
+	if dead or crew_lost:
+		return ""
+	if blocking:
+		force *= 0.8
+	elif evade_timer > 0.0:
+		force *= 0.4
+	return dyn.take_impact(force, from, kind)
+
 func take_damage(amount: float, stuns := false, kind := "") -> void:
 	if dead:
 		return
@@ -512,7 +547,14 @@ func take_damage(amount: float, stuns := false, kind := "") -> void:
 	if spine:
 		add_trauma(0.0 if softened else 0.06)
 	else:
-		add_trauma(0.3 if softened else 0.7)
+		# Visible reactions (recoil, sparks, shed plating) carry the hit; shake is kept light
+		add_trauma(0.15 if softened else 0.35)
+		dyn.kick(-0.06 if softened else -0.14, randf_range(-0.08, 0.08))
+		var front := camera.global_position - camera.global_transform.basis.z * 4.0 - Vector3(0, 1.0, 0)
+		ImpactFx.sparks(front, 0.6 if softened else 1.2, camera.global_transform.basis.z)   # toward the viewer
+		if not softened and amount > 6.0:
+			ImpactFx.armour(front, clampf(amount / 15.0, 0.5, 2.0))
+		ImpactFx.sound("clang" if softened else "thud", global_position, clampf(amount / 15.0, 0.3, 1.2))
 		_flicker_light()
 
 	if health <= 0.0:

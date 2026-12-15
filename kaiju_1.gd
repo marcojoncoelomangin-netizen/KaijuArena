@@ -10,6 +10,8 @@ const QUICK_FIGHT_SPECIES := ""
 const QUICK_FIGHT_PERSONALITY := ""
 
 const ATTACK_NAMES := ["slam", "sweep", "charge", "spit"]
+# Push behind each attack per unit of kaiju mass (1.0 mass = a baseline Jaeger)
+const ATTACK_FORCE := {"slam": 0.55, "sweep": 0.75, "charge": 0.95, "spit": 0.08}
 const CRIT_RADIUS := 1.7
 const CRIT_LIFE := 5.0
 const MAX_CRITS := 2
@@ -76,6 +78,7 @@ var flee_threshold := 0.2
 var can_escape := true
 var damage_by_kind := {}          # raw damage taken per damage type (used for adaptation in 13B)
 var crit_hits := 0
+var mass := 1.0                   # relative to a baseline Jaeger; drives knockback both ways
 
 # ---------- State ----------
 var state := State.CHASE
@@ -223,6 +226,7 @@ func _apply_genome(power: float) -> void:
 	attack_cooldown *= lerpf(1.0, 0.9, float(g.get("intelligence", 0.0)))   # smarter kaiju recover faster
 
 	mesh.scale = Vector3.ONE * sc
+	mass = pow(sc, 2.2)
 	tail.scale = Vector3.ONE * sc
 	tail.position *= sc
 	var col: CollisionShape3D = $CollisionShape3D
@@ -693,10 +697,29 @@ func _animate_strike() -> void:
 			tw.tween_property(mesh, "rotation:x", 0.0, 0.5).set_trans(Tween.TRANS_SINE)
 
 # ---------- Attacks ----------
-func _hurt(node: Node3D, amount: float, stuns := false, kind := "") -> void:
+func _hurt(node: Node3D, amount: float, stuns := false, kind := "") -> String:
 	if not _valid(node):
+		return ""
+	amount *= 1.2 if enraged else 1.0
+	if node == real_player and node.has_method("take_hit"):
+		return node.take_hit(amount, stuns, kind, _force_for(kind), global_position)
+	node.take_damage(amount, stuns, kind)
+	return ""
+
+func _force_for(kind: String) -> float:
+	var f: float = float(ATTACK_FORCE.get(kind, 0.4)) * mass
+	if kind == "charge":
+		f *= clampf(Vector2(velocity.x, velocity.z).length() / 22.0, 0.5, 1.4)
+	return f * (1.15 if enraged else 1.0)
+
+## Knocked about by the Jaeger: impulse is in baseline-Jaeger units, so mass soaks it up.
+func shove(impulse: Vector3, stagger := 0.0) -> void:
+	if dead or escaping:
 		return
-	node.take_damage(amount * (1.2 if enraged else 1.0), stuns, kind)
+	impulse.y = 0.0
+	velocity += impulse / maxf(mass, 0.3)
+	if stagger > 0.0:
+		apply_stun(stagger)
 
 func _strike(distance: float) -> void:
 	if distance <= attack_range * 1.3:
