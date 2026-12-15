@@ -125,6 +125,7 @@ func _refresh() -> void:
 	var tl: float = gs.threat_level()
 	_stat("Threat", "%s x%.2f" % [gs.threat_label(), tl],
 		UiStyle.GOOD if tl < 1.2 else (UiStyle.GOLD if tl < 1.6 else UiStyle.BAD))
+	_weather_stat()
 
 	# ---------- Info panel ----------
 	var t := ""
@@ -233,13 +234,13 @@ func _refresh() -> void:
 		if j.target.get("scav", false):
 			_label("%s is at the salvage site at %s%s." % [j.name, j.target.city_name,
 				" (second kaiju!)" if j.target.attack else ""])
-			_label("  " + _conditions_text(j.target))
+			_conditions(j.target)
 			_button("Begin escort mission", gs.start_arena_fight.bind(j))
 			_button("Auto-resolve escort", gs.auto_resolve_scav.bind(j))
 			continue
 		var power := gs.kaiju_power(j.target, gs.clock)
 		_label("%s is at %s (kaiju x%.2f)" % [j.name, j.target.city_name, power])
-		_label("  " + _conditions_text(j.target))
+		_conditions(j.target)
 		_button("Auto-resolve", gs.auto_resolve.bind(j))
 		_button("Play fight", gs.start_arena_fight.bind(j))
 
@@ -255,7 +256,7 @@ func _refresh() -> void:
 				found = true
 				_label("Respond to %s at %s (%s):" % [a.kaiju_name, a.city_name,
 					gs.AREA_TYPES[a.area_type].label])
-				_label("  " + _conditions_text(a))
+				_conditions(a)
 
 				var options: Array = gs.ready_jaegers() + gs.scrambleable_jaegers()
 				for j in options:
@@ -638,6 +639,23 @@ func _db_detail(g: Dictionary) -> void:
 		_label(hist)
 
 # Battlefield and forecast for a mission (rolled once, then fixed until it is resolved)
-func _conditions_text(m: Dictionary) -> String:
+func _conditions(m: Dictionary) -> void:
 	BattleMaps.ensure(m)
-	return "Battlefield: %s   Weather: %s" % [BattleMaps.label_of(m.map), Weather.forecast_text(m.weather)]
+	actions.add_child(UiStyle.para("Battlefield: %s   Weather: %s" % [BattleMaps.label_of(m.map),
+		Weather.forecast_text(m.weather)], UiStyle.SIZE_BODY - 1, _weather_color(m.weather)))
+
+# Top-bar forecast for the newest open alert (each mission keeps its own weather)
+func _weather_stat() -> void:
+	var open: Array = GameState.open_alerts()
+	if open.is_empty():
+		_stat("Weather", "No alerts", UiStyle.MUTED)
+		return
+	var a: Dictionary = open.back()
+	BattleMaps.ensure(a)
+	_stat("Weather", "%s: %s" % [a.city_name, Weather.label_of(a.weather)], _weather_color(a.weather))
+
+func _weather_color(weather_id: String) -> Color:
+	match weather_id:
+		"clear": return UiStyle.MUTED
+		"thunderstorm", "sea_storm": return UiStyle.BAD
+		_: return UiStyle.GOLD
