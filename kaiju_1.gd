@@ -127,7 +127,8 @@ var charge_time := 0.0
 var charge_hit := false
 var projectiles: Array = []
 var crits: Array = []
-var crit_spots: Array = CRIT_SPOTS
+var crit_spots: Array = []         # anchor nodes on the model's moving parts
+var anim: KaijuAnimator
 var crit_timer := 4.0
 
 var burn_time := 0.0
@@ -224,6 +225,7 @@ func _apply_genome(power: float) -> void:
 	attack_cooldown *= lerpf(1.0, 0.9, float(g.get("intelligence", 0.0)))   # smarter kaiju recover faster
 
 	crit_spots = KaijuModel.build(mesh, tail, g)   # procedural body; weak points sit on its parts
+	anim = KaijuAnimator.attach(self, mesh, tail)
 	mesh.scale = Vector3.ONE * sc
 	tail.scale = Vector3.ONE * sc
 	tail.position *= sc
@@ -651,8 +653,10 @@ func _animate_brace() -> void:
 	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(mesh, "rotation:x", deg_to_rad(18.0), 0.2)
 	tw.tween_property(mesh, "position:y", mesh_rest.y - 1.2, 0.2)
+	if anim: anim.play_brace()
 
 func _animate_windup(time: float) -> void:
+	if anim: anim.play_windup(ATTACK_NAMES[attack_kind], time)
 	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	match attack_kind:
 		Attack.SLAM:
@@ -670,6 +674,7 @@ func _animate_windup(time: float) -> void:
 			tw.tween_property(mesh, "position:y", mesh_rest.y + 1.8, time)
 
 func _animate_strike() -> void:
+	if anim: anim.play_strike(ATTACK_NAMES[attack_kind], charge_time if attack_kind == Attack.CHARGE else 0.0)
 	var tw := _new_pose_tween()
 	match attack_kind:
 		Attack.SLAM:
@@ -833,9 +838,8 @@ func _spawn_crit(life: float, force := "") -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = Color(1.0, 0.9, 0.2) if ctype == "stun" else Color(1.0, 0.12, 0.08)
 	node.material_override = m
-	node.position = crit_spots[spot]
 	node.visible = _targeting_online()
-	mesh.add_child(node)
+	(crit_spots[spot] as Node3D).add_child(node)
 	crits.append({"node": node, "ctype": ctype, "life": life, "spot": spot})
 
 # hit_pos = where a projectile landed. Melee passes nothing and uses the Jaeger's aim line.
@@ -902,6 +906,7 @@ func take_damage(amount: float, dot := false, kind := "punch", hit_pos := Vector
 	if health <= 0.0:
 		die()
 		return
+	if anim and not dot: anim.play_hit_react(global_position - real_player.global_position, 0.3 + amount / max_health * 8.0)
 	if dot:
 		return
 
@@ -1007,6 +1012,7 @@ func apply_stun(duration: float) -> void:
 		state_timer = 0.3
 		_reset_pose()
 	flash_mat.albedo_color = Color(1.0, 0.9, 0.2, 0.35)
+	if anim: anim.play_stagger(duration)
 
 func _set_fire(on: bool) -> void:
 	if fire == null:
@@ -1064,6 +1070,7 @@ func report() -> Dictionary:
 func die() -> void:
 	if pose_tween:
 		pose_tween.kill()
+	if anim: anim.play_fall()
 	burn_time = 0.0
 	_set_fire(false)
 	dead = true

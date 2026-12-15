@@ -6,6 +6,9 @@ extends RefCounted
 # feet at y = -7, facing -Z. The tail is built under the tail pivot so sweeps swing it.
 # Everything is derived from g.look_seed (or a hash of the stored identity for old saves),
 # so a kaiju looks the same every time it turns up. Mutations only ever add parts.
+# Rig: parts hang off Node3D pivots (root > hips/knees/ankles, torso > shoulders/elbows,
+# neck > head > jaw, tail pivot > tail_0..n) so KaijuAnimator can move them. Pivots rest
+# with identity rotation; parts are authored in body space and offset by the pivot's rest.
 
 const GROUND := -7.0
 const SHADER := preload("res://kaiju_1.gdshader")
@@ -143,27 +146,42 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 	var tr: float = p.torso_r
 	var pelvis := Vector3(0, float(p.hip_y) + 0.3, 0)
 	var chest: Vector3 = pelvis + up * float(p.torso_len)
-	_limb(body, pelvis, chest, tr, pal.body)
-	_limb(body, pelvis + up * 0.6 + front * tr * 0.35, chest - up * 0.4 + front * tr * 0.35, tr * 0.75, pal.belly)
+	var rig := {}
+	var n_root := _pivot(body, "root", pelvis, rig)
+	var n_torso := _pivot(n_root, "torso", pelvis, rig)
+	_limb(n_torso, pelvis, chest, tr, pal.body)
+	_limb(n_torso, pelvis + up * 0.6 + front * tr * 0.35, chest - up * 0.4 + front * tr * 0.35, tr * 0.75, pal.belly)
 
 	# ---- Legs ----
 	var hip_w: float = pl.hip_w * bulk
 	var lr: float = p.leg_r
+	var knees_p: Array = []
+	var hips_p: Array = []
 	for s in [-1.0, 1.0]:
+		var side := "_l" if s < 0.0 else "_r"
 		var hip := Vector3(s * hip_w, float(p.hip_y), 0.3)
 		var foot := Vector3(s * (hip_w + 0.2), GROUND + 0.5, -0.4)
+		var hp := _pivot(n_root, "hip" + side, hip, rig)
+		var last: Node3D
 		if pl.digi:
 			var knee := hip.lerp(foot, 0.35) + Vector3(0, 0, -1.7)
 			var ankle := foot + Vector3(0, (hip.y - foot.y) * 0.3, 1.4)
-			_limb(body, hip, knee, lr * 1.15, pal.body)
-			_limb(body, knee, ankle, lr * 0.8, pal.dark)
-			_limb(body, ankle, foot, lr * 0.65, pal.dark)
-			_spike(body, foot + Vector3(0, 0.1, -lr * 1.4), foot + Vector3(0, 0.9, -lr * 1.4 - p.claw_len * 0.6), 0.25, pal.spine)
+			_limb(hp, hip, knee, lr * 1.15, pal.body)
+			var kp := _pivot(hp, "knee" + side, knee, rig)
+			_limb(kp, knee, ankle, lr * 0.8, pal.dark)
+			last = _pivot(kp, "ankle" + side, ankle, rig)
+			knees_p.append(kp)
+			_limb(last, ankle, foot, lr * 0.65, pal.dark)
+			_spike(last, foot + Vector3(0, 0.1, -lr * 1.4), foot + Vector3(0, 0.9, -lr * 1.4 - p.claw_len * 0.6), 0.25, pal.spine)
 		else:
 			var knee := hip.lerp(foot, 0.5) + Vector3(0, 0, -0.9)
-			_limb(body, hip, knee, lr * 1.1, pal.body)
-			_limb(body, knee, foot, lr, pal.dark)
-		_box(body, Vector3(lr * 1.9, 0.9, lr * 3.0), foot + Vector3(0, -0.05, -lr * 0.5), Vector3.ZERO, pal.dark)
+			_limb(hp, hip, knee, lr * 1.1, pal.body)
+			last = _pivot(hp, "knee" + side, knee, rig)
+			knees_p.append(last)
+			_limb(last, knee, foot, lr, pal.dark)
+		_box(last, Vector3(lr * 1.9, 0.9, lr * 3.0), foot + Vector3(0, -0.05, -lr * 0.5), Vector3.ZERO, pal.dark)
+		_pivot(last, "foot" + side, foot + Vector3(0, -0.5, 0), rig)
+		hips_p.append(hp)
 
 	# ---- Arms ----
 	var ar: float = p.arm_r
@@ -171,6 +189,8 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 	var shoulders: Array = []
 	var elbows: Array = []
 	var hands: Array = []
+	var sh_p: Array = []
+	var el_p: Array = []
 	var upper: float = p.arm_len * 0.48
 	var fore: float = p.arm_len * 0.52
 	for s in [-1.0, 1.0]:
@@ -179,16 +199,21 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 		var fdir := Vector3(0, -0.55, -0.85).lerp(Vector3(0, -0.95, -0.3), hang).normalized()
 		var hd: Vector3 = el + fdir * fore
 		hd.y = maxf(hd.y, GROUND + float(p.hand_r) + 0.2)
-		_limb(body, sh, el, ar, pal.body)
-		_limb(body, el, hd, ar * 0.9, pal.dark)
+		var side := "_l" if s < 0.0 else "_r"
+		var shp := _pivot(n_torso, "shoulder" + side, sh, rig)
+		var elp := _pivot(shp, "elbow" + side, el, rig)
+		sh_p.append(shp)
+		el_p.append(elp)
+		_limb(shp, sh, el, ar, pal.body)
+		_limb(elp, el, hd, ar * 0.9, pal.dark)
 		var hr: float = p.hand_r
 		if plan == "brute" or plan == "armoured" or has_feature(g, "fists"):
-			_box(body, Vector3(hr * 1.6, hr * 1.5, hr * 1.7), hd, Vector3.ZERO, pal.dark)
+			_box(elp, Vector3(hr * 1.6, hr * 1.5, hr * 1.7), hd, Vector3.ZERO, pal.dark)
 		else:
-			_sphere(body, hr, hd, Vector3(1, 0.8, 1.2), pal.dark)
+			_sphere(elp, hr, hd, Vector3(1, 0.8, 1.2), pal.dark)
 		for i in int(pl.claws):
 			var off := Vector3(s * (float(i) - (pl.claws - 1) * 0.5) * hr * 0.6, -hr * 0.4, -hr * 0.6)
-			_spike(body, hd + off, hd + off + Vector3(0, -0.35, -1.0).normalized() * float(p.claw_len), 0.22 + hr * 0.08, pal.spine)
+			_spike(elp, hd + off, hd + off + Vector3(0, -0.35, -1.0).normalized() * float(p.claw_len), 0.22 + hr * 0.08, pal.spine)
 		shoulders.append(sh)
 		elbows.append(el)
 		hands.append(hd)
@@ -198,8 +223,11 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 	var head: Vector3 = chest + Vector3(0, p.neck_len * 0.55 + hs.y * 0.3, -(p.neck_len * 0.8 + hs.z * 0.35))
 	head.y = minf(head.y, 6.8 - hs.y * 0.5)
 	var neck_r: float = float(pl.neck_r) * bulk
-	_limb(body, chest, head + Vector3(0, -hs.y * 0.1, hs.z * 0.2), neck_r, pal.body)
-	var snout := _head(body, head, hs, str(p.head_shape), plan, pal)
+	var n_neck := _pivot(n_torso, "neck", chest, rig)
+	var n_head := _pivot(n_neck, "head", head, rig)
+	var n_jaw := _pivot(n_head, "jaw", head + Vector3(0, -hs.y * 0.35, hs.z * 0.3), rig)
+	_limb(n_neck, chest, head + Vector3(0, -hs.y * 0.1, hs.z * 0.2), neck_r, pal.body)
+	var snout := _head(n_head, n_jaw, head, hs, str(p.head_shape), plan, pal)
 
 	# ---- Tail (built in tail-pivot space) ----
 	var root := Vector3(0, float(p.hip_y) + 0.4, tr * 0.55)
@@ -211,9 +239,12 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 	for i in range(1, n + 1):
 		var t := float(i) / n
 		tpts.append(Vector3(0, -drop * sin(t * PI * 0.5), p.tail_len * t))
+	var tsegs: Array = []
 	for i in n:
+		tsegs.append(_pivot(tail_pivot if i == 0 else tsegs[i - 1], "tail_%d" % i, tpts[i], rig))
 		var r: float = p.tail_r * (1.0 - 0.55 * float(i) / n)
-		_limb(tail_pivot, tpts[i], tpts[i + 1], r, pal.body if i == 0 else pal.dark)
+		_limb(tsegs[i], tpts[i], tpts[i + 1], r, pal.body if i == 0 else pal.dark)
+	var t_end: Node3D = tsegs[n - 1]
 	var tip: Vector3 = tpts[n]
 	var tip_r: float = p.tail_r * 0.45
 
@@ -224,23 +255,23 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 		for i in count:
 			var t := lerpf(0.15, 0.8, float(i) / maxf(count - 1, 1))
 			var c: Vector3 = pelvis + up * p.torso_len * t + back * (tr * 0.85)
-			_box(body, Vector3(tr * 1.9, p.torso_len / count * 1.25, 0.7), c, Vector3(-l + deg_to_rad(fr.randf_range(-6, 6)), 0, 0), pal.plate)
+			_box(n_torso, Vector3(tr * 1.9, p.torso_len / count * 1.25, 0.7), c, Vector3(-l + deg_to_rad(fr.randf_range(-6, 6)), 0, 0), pal.plate)
 		for s in [0, 1]:
 			var sv := -1.0 if s == 0 else 1.0
-			_box(body, Vector3(ar * 2.0, 0.6, ar * 2.2), shoulders[s] + Vector3(sv * ar * 0.6, ar * 0.7, 0), Vector3(0, 0, sv * deg_to_rad(-25.0)), pal.plate)
+			_box(sh_p[s], Vector3(ar * 2.0, 0.6, ar * 2.2), shoulders[s] + Vector3(sv * ar * 0.6, ar * 0.7, 0), Vector3(0, 0, sv * deg_to_rad(-25.0)), pal.plate)
 		if plan == "armoured":
-			_box(body, Vector3(tr * 1.5, p.torso_len * 0.55, 0.6), pelvis + up * p.torso_len * 0.6 + front * tr * 0.95, Vector3(-l, 0, 0), pal.plate)
+			_box(n_torso, Vector3(tr * 1.5, p.torso_len * 0.55, 0.6), pelvis + up * p.torso_len * 0.6 + front * tr * 0.95, Vector3(-l, 0, 0), pal.plate)
 			for s in [0, 1]:
 				var fa: Vector3 = (elbows[s] + hands[s]) * 0.5
-				_box(body, Vector3(ar * 2.2, (hands[s] - elbows[s]).length() * 0.8, ar * 2.2), fa, Vector3.ZERO, pal.plate, _basis_along(hands[s] - elbows[s]))
+				_box(el_p[s], Vector3(ar * 2.2, (hands[s] - elbows[s]).length() * 0.8, ar * 2.2), fa, Vector3.ZERO, pal.plate, _basis_along(hands[s] - elbows[s]))
 				var sv := -1.0 if s == 0 else 1.0
 				var knee := Vector3(sv * hip_w, lerpf(float(p.hip_y), GROUND, 0.5), -0.9 - lr * 1.1)
-				_box(body, Vector3(lr * 1.8, lr * 1.6, 0.6), knee, Vector3(deg_to_rad(-10), 0, 0), pal.plate)
+				_box(knees_p[s], Vector3(lr * 1.8, lr * 1.6, 0.6), knee, Vector3(deg_to_rad(-10), 0, 0), pal.plate)
 			# Tail armour bands
 			for i in n:
 				var tc: Vector3 = (tpts[i] + tpts[i + 1]) * 0.5
 				var r: float = p.tail_r * (1.0 - 0.55 * float(i) / n)
-				_box(tail_pivot, Vector3(r * 2.3, 0.5, r * 1.6), tc + Vector3(0, r * 0.9, 0), Vector3.ZERO, pal.plate)
+				_box(tsegs[i], Vector3(r * 2.3, 0.5, r * 1.6), tc + Vector3(0, r * 0.9, 0), Vector3.ZERO, pal.plate)
 
 	if has_feature(g, "spines"):
 		var fr := _frng(lseed, "spines")
@@ -251,78 +282,73 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 			var base: Vector3 = pelvis + up * p.torso_len * t + back * (tr * (1.0 if has_feature(g, "plates") else 0.85))
 			var length: float = big * (0.6 + 0.5 * sin(t * PI * 0.9))
 			var dir := (back * 0.85 + up * 0.15 + Vector3(0, 0.25, 0)).normalized()
-			_spike(body, base, base + dir * length, 0.3 + length * 0.14, pal.spine)
+			_spike(n_torso, base, base + dir * length, 0.3 + length * 0.14, pal.spine)
 		for s in [0, 1]:
 			var sv := -1.0 if s == 0 else 1.0
-			_spike(body, shoulders[s] + Vector3(sv * ar * 0.7, ar * 0.6, 0), shoulders[s] + Vector3(sv * (ar + big * 0.6), ar + big * 0.6, 0.3), 0.35, pal.spine)
+			_spike(sh_p[s], shoulders[s] + Vector3(sv * ar * 0.7, ar * 0.6, 0), shoulders[s] + Vector3(sv * (ar + big * 0.6), ar + big * 0.6, 0.3), 0.35, pal.spine)
 			var fa: Vector3 = elbows[s].lerp(hands[s], 0.35)
-			_spike(body, fa, fa + Vector3(sv * 0.5, 0.4, 1.0).normalized() * big * 0.6, 0.3, pal.spine)
+			_spike(el_p[s], fa, fa + Vector3(sv * 0.5, 0.4, 1.0).normalized() * big * 0.6, 0.3, pal.spine)
 		for i in n:
 			var tc: Vector3 = (tpts[i] + tpts[i + 1]) * 0.5
 			var r: float = p.tail_r * (1.0 - 0.55 * float(i) / n)
-			_spike(tail_pivot, tc + Vector3(0, r * 0.8, 0), tc + Vector3(0, r + big * 0.6, big * 0.3), 0.3, pal.spine)
+			_spike(tsegs[i], tc + Vector3(0, r * 0.8, 0), tc + Vector3(0, r + big * 0.6, big * 0.3), 0.3, pal.spine)
 
 	if has_feature(g, "fins"):
 		var fr := _frng(lseed, "fins")
 		var h := fr.randf_range(2.2, 3.2)
 		if has_feature(g, "spines"):
 			# Spines already run down the back, so the dorsal fin goes on the tail root
-			_fin(tail_pivot, tpts[1] * 0.45 + Vector3(0, p.tail_r * 0.8, 0), p.tail_len * 0.4, h * 0.8, Vector3.ZERO, pal.fin)
+			_fin(tsegs[0], tpts[1] * 0.45 + Vector3(0, p.tail_r * 0.8, 0), p.tail_len * 0.4, h * 0.8, Vector3.ZERO, pal.fin)
 		else:
 			var mid: Vector3 = pelvis + up * p.torso_len * 0.55 + back * tr * 0.8
-			_fin(body, mid, p.torso_len * 0.75, h, Vector3(-l, 0, 0), pal.fin)
+			_fin(n_torso, mid, p.torso_len * 0.75, h, Vector3(-l, 0, 0), pal.fin)
 		for s in [0, 1]:
 			var sv := -1.0 if s == 0 else 1.0
 			var fa: Vector3 = elbows[s].lerp(hands[s], 0.5)
-			_fin(body, fa + Vector3(sv * ar * 0.8, 0, 0.4), fore * 0.6, h * 0.5, Vector3(0, 0, sv * deg_to_rad(70.0)), pal.fin)
+			_fin(el_p[s], fa + Vector3(sv * ar * 0.8, 0, 0.4), fore * 0.6, h * 0.5, Vector3(0, 0, sv * deg_to_rad(70.0)), pal.fin)
 		if plan == "aquatic":
 			# Horizontal tail fluke and a pair of gill slits on each side of the neck
-			var fl := MeshInstance3D.new()
 			var pm := PrismMesh.new()
 			pm.size = Vector3(p.tail_r * 4.5, 2.6, 0.35)
-			fl.mesh = pm
-			fl.material_override = pal.fin
-			fl.position = tip + Vector3(0, 0, 0.9)
-			fl.rotation = Vector3(deg_to_rad(-90.0), 0, 0)
-			tail_pivot.add_child(fl)
+			_add(t_end, pm, pal.fin, tip + Vector3(0, 0, 0.9), Basis.from_euler(Vector3(deg_to_rad(-90.0), 0, 0)))
 			for s in [-1.0, 1.0]:
 				for k in 2:
 					var gp: Vector3 = chest + Vector3(s * neck_r * 0.95, 0.2 - k * 0.6, -0.4 - k * 0.2)
-					_box(body, Vector3(0.2, 0.25, 1.2), gp, Vector3(0, 0, 0), pal.dark)
+					_box(n_neck, Vector3(0.2, 0.25, 1.2), gp, Vector3(0, 0, 0), pal.dark)
 
 	if has_feature(g, "sac"):
 		var sr := hs.x * (0.55 if plan == "spitter" else 0.38)
-		_sphere(body, sr, head + Vector3(0, -hs.y * 0.55 - sr * 0.4, hs.z * 0.05), Vector3(1.0, 0.85, 1.15), pal.sac)
+		_sphere(n_head, sr, head + Vector3(0, -hs.y * 0.55 - sr * 0.4, hs.z * 0.05), Vector3(1.0, 0.85, 1.15), pal.sac)
 		if plan == "spitter":
 			# Neck frill fanning out behind the head
 			for i in 3:
 				var a := deg_to_rad(-40.0 + 40.0 * i)
 				var fp: Vector3 = head + Vector3(sin(a) * hs.x * 0.6, hs.y * 0.3 + cos(a) * 0.4, hs.z * 0.35)
-				_fin(body, fp, 1.6, 2.2, Vector3(deg_to_rad(-20.0), deg_to_rad(90.0), -a), pal.fin)
+				_fin(n_head, fp, 1.6, 2.2, Vector3(deg_to_rad(-20.0), deg_to_rad(90.0), -a), pal.fin)
 
 	if has_feature(g, "horns"):
 		var fr := _frng(lseed, "horns")
 		var hl := fr.randf_range(1.6, 2.6)
 		var top := head + Vector3(0, hs.y * 0.45, -hs.z * 0.1)
 		if plan == "aquatic":
-			_spike(body, snout, snout + Vector3(0, -0.1, -1).normalized() * hl * 1.3, 0.4, pal.spine)   # rostrum
+			_spike(n_head, snout, snout + Vector3(0, -0.1, -1).normalized() * hl * 1.3, 0.4, pal.spine)   # rostrum
 		elif plan == "fast" or plan == "spitter":
-			_spike(body, snout + Vector3(0, hs.y * 0.3, 0.4), snout + Vector3(0, hs.y * 0.3 + hl * 0.6, -hl * 0.5), 0.35, pal.spine)
+			_spike(n_head, snout + Vector3(0, hs.y * 0.3, 0.4), snout + Vector3(0, hs.y * 0.3 + hl * 0.6, -hl * 0.5), 0.35, pal.spine)
 		else:
 			for s in [-1.0, 1.0]:
 				var b := top + Vector3(s * hs.x * 0.35, 0, 0)
-				_spike(body, b, b + Vector3(s * 0.5, 0.6, -1.0).normalized() * hl, 0.5, pal.spine)
-			_box(body, Vector3(hs.x * 0.9, 0.5, hs.z * 0.5), top + Vector3(0, 0.1, -hs.z * 0.15), Vector3(deg_to_rad(-12.0), 0, 0), pal.plate)
+				_spike(n_head, b, b + Vector3(s * 0.5, 0.6, -1.0).normalized() * hl, 0.5, pal.spine)
+			_box(n_head, Vector3(hs.x * 0.9, 0.5, hs.z * 0.5), top + Vector3(0, 0.1, -hs.z * 0.15), Vector3(deg_to_rad(-12.0), 0, 0), pal.plate)
 
 	if has_feature(g, "club"):
 		if plan == "aquatic":
 			pass                                       # the fluke is the sweeping surface
 		elif has_feature(g, "plates") or has_feature(g, "spines"):
-			_box(tail_pivot, Vector3.ONE * tip_r * 2.8, tip, Vector3(0, deg_to_rad(45.0), 0), pal.plate)
+			_box(t_end, Vector3.ONE * tip_r * 2.8, tip, Vector3(0, deg_to_rad(45.0), 0), pal.plate)
 			for s in [-1.0, 1.0]:
-				_spike(tail_pivot, tip + Vector3(s * tip_r, 0, 0), tip + Vector3(s * (tip_r + 1.2), 0.3, 0.4), 0.3, pal.spine)
+				_spike(t_end, tip + Vector3(s * tip_r, 0, 0), tip + Vector3(s * (tip_r + 1.2), 0.3, 0.4), 0.3, pal.spine)
 		else:
-			_sphere(tail_pivot, tip_r * 1.6, tip, Vector3(1.0, 0.85, 1.3), pal.dark)
+			_sphere(t_end, tip_r * 1.6, tip, Vector3(1.0, 0.85, 1.3), pal.dark)
 
 	if has_feature(g, "nodules"):
 		for i in 3:
@@ -330,59 +356,63 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 			for s in [-1.0, 1.0]:
 				if (i + int(s > 0)) % 2 == 0:
 					continue
-				_sphere(body, 0.4, pelvis + up * p.torso_len * t + Vector3(s * tr * 0.95, 0, 0), Vector3.ONE, pal.glow)
+				_sphere(n_torso, 0.4, pelvis + up * p.torso_len * t + Vector3(s * tr * 0.95, 0, 0), Vector3.ONE, pal.glow)
 
 	if muts.has("heat_scales"):
 		for i in 3:
 			var c: Vector3 = pelvis + up * p.torso_len * (0.35 + 0.2 * i) + front * (tr * 1.0)
-			_box(body, Vector3(tr * 1.0, 0.8, 0.4), c, Vector3(-l, 0, 0), pal.plate)
+			_box(n_torso, Vector3(tr * 1.0, 0.8, 0.4), c, Vector3(-l, 0, 0), pal.plate)
 
 	# ---- Weak points, each on the part it names ----
+	# Anchor nodes on the pivots, so each weak point moves with its part.
 	var spots: Array = [
-		head + Vector3(0, hs.y * 0.55, -hs.z * 0.15),                        # skull / eyes
-		pelvis + up * p.torso_len * 0.6 + front * (tr + 0.2),                # chest
-		shoulders[0] + Vector3(-(ar + 0.2), -ar * 0.6, 0),                   # left shoulder joint
-		shoulders[1] + Vector3(ar + 0.2, -ar * 0.6, 0),                      # right shoulder joint
-		root + Vector3(0, p.tail_r + 0.3, 0.8),                             # tail root
+		_anchor(n_head, head + Vector3(0, hs.y * 0.55, -hs.z * 0.15)),                       # skull / eyes
+		_anchor(n_torso, pelvis + up * p.torso_len * 0.6 + front * (tr + 0.2)),               # chest
+		_anchor(sh_p[0], shoulders[0] + Vector3(-(ar + 0.2), -ar * 0.6, 0)),                  # left shoulder joint
+		_anchor(sh_p[1], shoulders[1] + Vector3(ar + 0.2, -ar * 0.6, 0)),                     # right shoulder joint
+		_anchor(tsegs[0], Vector3(0, p.tail_r + 0.3, 0.8)),                                  # tail root (tail space)
 	]
 	match plan:
 		"spitter":
 			var sr := hs.x * 0.55
-			spots.append(head + Vector3(0, -hs.y * 0.55 - sr * 0.4, hs.z * 0.05 - sr * 1.1))   # throat sac
+			spots.append(_anchor(n_head, head + Vector3(0, -hs.y * 0.55 - sr * 0.4, hs.z * 0.05 - sr * 1.1)))   # throat sac
 		"aquatic":
-			spots.append(chest + Vector3(-(neck_r + 0.2), 0.0, -0.4))                          # gills
+			spots.append(_anchor(n_neck, chest + Vector3(-(neck_r + 0.2), 0.0, -0.4)))                          # gills
 		"armoured":
-			spots.append(Vector3(hip_w, lerpf(float(p.hip_y), GROUND, 0.5) + lr * 1.3, -0.4 - lr * 1.1))   # knee joint above the plate
+			spots.append(_anchor(knees_p[1], Vector3(hip_w, lerpf(float(p.hip_y), GROUND, 0.5) + lr * 1.3, -0.4 - lr * 1.1)))   # knee joint above the plate
 		"fast":
-			spots.append(Vector3(-(hip_w + p.leg_r * 1.2 + 0.2), float(p.hip_y), 0.3))           # hip joint
+			spots.append(_anchor(hips_p[0], Vector3(-(hip_w + p.leg_r * 1.2 + 0.2), float(p.hip_y), 0.3)))     # hip joint
 		_:
-			spots.append(pelvis + up * p.torso_len * 0.15 + front * (tr + 0.2))               # gut
+			spots.append(_anchor(n_torso, pelvis + up * p.torso_len * 0.15 + front * (tr + 0.2)))              # gut
+	rig["tail"] = tsegs
 	body.set_meta("plan", plan)
 	body.set_meta("mouth", snout)
+	body.set_meta("rig", rig)
 	return spots
 
 # ---------- Head ----------
 # Returns the front tip of the snout.
-static func _head(body: Node3D, c: Vector3, hs: Vector3, shape: String, plan: String, pal: Dictionary) -> Vector3:
+# Lower-jaw parts go on the jaw pivot so the mouth can open.
+static func _head(body: Node3D, jaw: Node3D, c: Vector3, hs: Vector3, shape: String, plan: String, pal: Dictionary) -> Vector3:
 	var tip := c + Vector3(0, -hs.y * 0.1, -hs.z * 0.85)
 	match shape:
 		"block":
 			_box(body, hs, c, Vector3.ZERO, pal.body)
 			_box(body, Vector3(hs.x * 0.75, hs.y * 0.5, hs.z * 0.5), c + Vector3(0, -hs.y * 0.1, -hs.z * 0.6), Vector3.ZERO, pal.body)
-			_box(body, Vector3(hs.x * 0.85, hs.y * 0.3, hs.z * 0.85), c + Vector3(0, -hs.y * 0.55, -hs.z * 0.3), Vector3(deg_to_rad(10.0), 0, 0), pal.dark)
+			_box(jaw, Vector3(hs.x * 0.85, hs.y * 0.3, hs.z * 0.85), c + Vector3(0, -hs.y * 0.55, -hs.z * 0.3), Vector3(deg_to_rad(10.0), 0, 0), pal.dark)
 			if plan == "brute":
 				_box(body, Vector3(hs.x * 1.1, hs.y * 0.22, hs.z * 0.3), c + Vector3(0, hs.y * 0.38, -hs.z * 0.42), Vector3.ZERO, pal.dark)
 		"wedge":
 			_box(body, Vector3(hs.x, hs.y, hs.z * 0.55), c + Vector3(0, 0, hs.z * 0.15), Vector3.ZERO, pal.body)
 			_box(body, Vector3(hs.x * 0.6, hs.y * 0.55, hs.z * 0.65), c + Vector3(0, -hs.y * 0.05, -hs.z * 0.45), Vector3(deg_to_rad(-6.0), 0, 0), pal.body)
-			_box(body, Vector3(hs.x * 0.55, hs.y * 0.2, hs.z * 0.7), c + Vector3(0, -hs.y * 0.45, -hs.z * 0.3), Vector3(deg_to_rad(12.0), 0, 0), pal.dark)
+			_box(jaw, Vector3(hs.x * 0.55, hs.y * 0.2, hs.z * 0.7), c + Vector3(0, -hs.y * 0.45, -hs.z * 0.3), Vector3(deg_to_rad(12.0), 0, 0), pal.dark)
 		"dome":
 			_sphere(body, hs.x * 0.55, c + Vector3(0, hs.y * 0.1, hs.z * 0.05), Vector3(1.0, hs.y / hs.x, 1.1), pal.body)
 			_limb(body, c + Vector3(0, -hs.y * 0.1, -hs.z * 0.1), c + Vector3(0, -hs.y * 0.15, -hs.z * 0.6), hs.y * 0.32, pal.body)
-			_box(body, Vector3(hs.x * 0.6, hs.y * 0.2, hs.z * 0.65), c + Vector3(0, -hs.y * 0.45, -hs.z * 0.3), Vector3(deg_to_rad(14.0), 0, 0), pal.dark)
+			_box(jaw, Vector3(hs.x * 0.6, hs.y * 0.2, hs.z * 0.65), c + Vector3(0, -hs.y * 0.45, -hs.z * 0.3), Vector3(deg_to_rad(14.0), 0, 0), pal.dark)
 		_:   # long
 			_limb(body, c + Vector3(0, 0, hs.z * 0.25), c + Vector3(0, -hs.y * 0.15, -hs.z * 0.35), hs.x * 0.5, pal.body)
-			_limb(body, c + Vector3(0, -hs.y * 0.4, hs.z * 0.1), c + Vector3(0, -hs.y * 0.45, -hs.z * 0.35), hs.x * 0.3, pal.dark)
+			_limb(jaw, c + Vector3(0, -hs.y * 0.4, hs.z * 0.1), c + Vector3(0, -hs.y * 0.45, -hs.z * 0.35), hs.x * 0.3, pal.dark)
 			tip = c + Vector3(0, -hs.y * 0.15, -hs.z * 0.35 - hs.x * 0.5)
 	for s in [-1.0, 1.0]:
 		_sphere(body, maxf(hs.x * 0.11, 0.22), c + Vector3(s * hs.x * 0.47, hs.y * 0.2, -hs.z * 0.3), Vector3.ONE, pal.eye)
@@ -452,11 +482,30 @@ static func _basis_along(dir: Vector3) -> Basis:
 		return Basis(Vector3.RIGHT, PI)
 	return Basis(Quaternion(Vector3.UP, d))
 
+# Pivot at a rest position given in the same space as its parts; registered in rig by name.
+static func _pivot(parent: Node3D, pname: String, rest: Vector3, rig: Dictionary) -> Node3D:
+	var n := Node3D.new()
+	n.name = pname
+	n.set_meta("rest", rest)
+	n.position = rest - _rest_of(parent)
+	parent.add_child(n)
+	rig[pname] = n
+	return n
+
+static func _anchor(parent: Node3D, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos - _rest_of(parent)
+	parent.add_child(n)
+	return n
+
+static func _rest_of(n: Node3D) -> Vector3:
+	return n.get_meta("rest", Vector3.ZERO)
+
 static func _add(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, basis: Basis) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
-	mi.transform = Transform3D(basis, pos)
+	mi.transform = Transform3D(basis, pos - _rest_of(parent))
 	parent.add_child(mi)
 	return mi
 
