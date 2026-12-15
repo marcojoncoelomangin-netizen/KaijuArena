@@ -767,10 +767,8 @@ func _hit_react(amount: float) -> void:
 	ImpactFx.fluid(chest, force)
 	if amount >= max_health * 0.08:
 		ImpactFx.wound(self, chest)
-	var anim := get_node_or_null("Animator")
-	if anim != null and anim.has_method("play_hit_react"):
-		anim.play_hit_react(from.normalized(), force)
-		return
+	if get("anim") != null:
+		return                        # the rigged animator already reacts in take_damage
 	if state != State.CHASE and state != State.RECOVER or down_time > 0.0:
 		return
 	var tw := _new_pose_tween()
@@ -1101,6 +1099,8 @@ func knockdown(duration: float) -> void:
 	if was_down:
 		return
 	down_side = [-1.0, 1.0].pick_random()
+	if get("anim") != null:
+		get("anim").play_fall()
 	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(mesh, "rotation:z", deg_to_rad(70.0) * down_side, 0.35)
 	tw.tween_property(mesh, "position:y", mesh_rest.y - 2.5 * mesh.scale.y, 0.35)
@@ -1110,6 +1110,8 @@ func knockdown(duration: float) -> void:
 
 func _get_up() -> void:
 	down_time = 0.0
+	if get("anim") != null:
+		get("anim").play_get_up(0.8)
 	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(mesh, "rotation:z", 0.0, 0.6)
 	tw.tween_property(mesh, "position:y", mesh_rest.y, 0.6)

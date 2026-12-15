@@ -255,27 +255,27 @@ func hud_prompt() -> Array:
 	return ["", -1.0]
 
 # ---------- Visuals ----------
-## Prefers the rigged animator; otherwise a minimal whole-body pose so moves still read.
+## Uses the rigged KaijuAnimator (kaiju_1.gd `anim`, PR #2) when present; otherwise a minimal pose.
 func _anim(what: String, move: String, time: float) -> void:
-	var anim := k.get_node_or_null("Animator")
+	var anim = k.get("anim")
 	match what:
 		"windup":
-			if anim != null and anim.has_method("play_windup"):
+			k.flash_mat.albedo_color = Color(1.0, 0.3, 0.0, 0.35)       # telegraph tint either way
+			if anim != null:
 				anim.play_windup(move, time)
 				return
 			var tw: Tween = k._new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
 			tw.tween_property(k.mesh, "rotation:x", deg_to_rad(-18.0 if move != "pin" else -35.0), time)
 			tw.tween_property(k.mesh, "position:y", k.mesh_rest.y - 1.0, time)
-			k.flash_mat.albedo_color = Color(1.0, 0.3, 0.0, 0.35)
 		"strike":
-			if anim != null and anim.has_method("play_strike"):
-				anim.play_strike(move)
+			if anim != null:
+				anim.play_strike(move, float(MOVES[move].hold))
 				return
 			var tw2: Tween = k._new_pose_tween()
 			tw2.tween_property(k.mesh, "rotation:x", deg_to_rad(-30.0), 0.08)
 		_:
 			k.flash_mat.albedo_color = Color(1, 0, 0, 0)
-			if anim != null and anim.has_method("play_idle"):
-				anim.play_idle()
+			if anim != null:
+				anim.relax(0.4)
 				return
 			k._reset_pose()
