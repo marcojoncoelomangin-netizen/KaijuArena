@@ -49,46 +49,42 @@ func _choices(slot: String) -> Array:
 
 func _open_loadout() -> void:
 	menu.visible = false
-	loadout_screen = Control.new()
-	add_child(loadout_screen)
-	loadout_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var bg := ColorRect.new()
-	bg.color = Color(0.02, 0.04, 0.07)
-	loadout_screen.add_child(bg)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loadout_screen = UiStyle.screen_root(self)
+	UiStyle.backdrop(loadout_screen)
 
 	var center := CenterContainer.new()
 	loadout_screen.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	var card := UiStyle.panel(UiStyle.PANEL, UiStyle.BORDER, 12.0)
+	center.add_child(card)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
-	center.add_child(box)
+	card.add_child(box)
 
-	var title := Label.new()
-	title.text = "QUICK FIGHT LOADOUT"
+	var title := UiStyle.label("QUICK FIGHT LOADOUT", UiStyle.SIZE_TITLE + 4, UiStyle.ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 20)
 	box.add_child(title)
+	var sub := UiStyle.label("Pick weapons and parts, then drop in.", UiStyle.SIZE_SMALL + 1, UiStyle.MUTED)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(sub)
+	box.add_child(UiStyle.heading("EQUIPMENT", UiStyle.SIZE_SMALL + 1))
 
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 4)
 	box.add_child(grid)
 
 	var first: Control = null
 	for s in SLOTS:
 		var slot: String = s[0]
-		var l := Label.new()
-		l.text = s[1]
-		l.add_theme_font_size_override("font_size", 12)
+		var l := UiStyle.label(s[1], UiStyle.SIZE_BODY, UiStyle.MUTED)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		grid.add_child(l)
 
 		var ob := OptionButton.new()
-		ob.custom_minimum_size = Vector2(170, 20)
-		ob.add_theme_font_size_override("font_size", 12)
+		ob.custom_minimum_size = Vector2(190, 22)
 		var choices := _choices(slot)
 		var current := str(Gear.quick_loadout.get(slot, choices[0][0]))
 		for i in choices.size():
@@ -98,17 +94,18 @@ func _open_loadout() -> void:
 				ob.select(i)
 		ob.item_selected.connect(func(i: int): _pick(slot, str(ob.get_item_metadata(i))))
 		ob.focus_entered.connect(func(): _describe(str(ob.get_item_metadata(ob.selected))))
+		ob.mouse_entered.connect(func(): _describe(str(ob.get_item_metadata(ob.selected))))
 		grid.add_child(ob)
 		if first == null:
 			first = ob
 
-	desc = Label.new()
-	desc.custom_minimum_size = Vector2(300, 28)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var desc_panel := UiStyle.panel(UiStyle.PANEL_DEEP, UiStyle.BORDER_DIM, 4.0)
+	box.add_child(desc_panel)
+	desc = UiStyle.para("", UiStyle.SIZE_BODY - 1, Color(0.7, 0.88, 1.0))
+	desc.custom_minimum_size = Vector2(320, 30)
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc.add_theme_font_size_override("font_size", 10)
-	desc.modulate = Color(0.7, 0.85, 1.0)
-	box.add_child(desc)
+	desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	desc_panel.add_child(desc)
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -117,7 +114,8 @@ func _open_loadout() -> void:
 	for b in [["Fight", Game.start_fight], ["Back", _close_loadout]]:
 		var btn := Button.new()
 		btn.text = b[0]
-		btn.custom_minimum_size = Vector2(90, 22)
+		btn.custom_minimum_size = Vector2(110, 26)
+		btn.add_theme_font_size_override("font_size", UiStyle.SIZE_HEADING)
 		btn.pressed.connect(b[1])
 		row.add_child(btn)
 
