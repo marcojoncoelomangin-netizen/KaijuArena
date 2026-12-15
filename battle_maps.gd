@@ -7,6 +7,9 @@ extends RefCounted
 ## falls back to any map when the terrain is unknown. To add a map: write a BattleMap subclass and
 ## add a row here. To add a region: give its area a type/terrain that some map lists.
 
+# Preloaded (not the "Weather" autoload name): global classes can be parsed before autoloads exist.
+const WeatherScript = preload("res://weather.gd")
+
 const MAPS := {
 	"port_city": {"name": "Port City", "script": "res://map_port_city.gd", "has_sea": true,
 		"terrains": ["coastal", "harbour", "industrial", "urban"], "weight": 1.0},
@@ -51,7 +54,7 @@ static func pick(mission: Dictionary) -> String:
 static func ensure(mission: Dictionary) -> void:
 	if not MAPS.has(str(mission.get("map", ""))):
 		mission["map"] = pick(mission)
-	Weather.ensure(mission, has_sea(mission.map))
+	WeatherScript.ensure(mission, has_sea(mission.map))
 
 static func has_sea(map_id: String) -> bool:
 	return bool(MAPS.get(map_id, MAPS.port_city).has_sea)
