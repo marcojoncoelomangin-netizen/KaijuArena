@@ -102,6 +102,8 @@ var speed_mult := 1.0
 var crew: Crew
 var gear: Gear
 var dyn: JaegerDynamics
+var melee: JaegerMelee
+var arena_env: Node = null
 var base_stats := {}
 
 # Components (0-100). Copied from the Jaeger at the start of a campaign fight.
@@ -160,6 +162,9 @@ func _ready() -> void:
 	dyn = JaegerDynamics.new()
 	add_child(dyn)
 	dyn.setup(self, jg)
+	melee = JaegerMelee.new()
+	add_child(melee)
+	melee.setup(self, jg)
 	apply_loadout()
 
 	health_changed.emit(health, max_health)
@@ -305,6 +310,7 @@ func _physics_process(delta: float) -> void:
 		_handle_dash()
 	_move(delta)
 	if not dead:
+		melee.tick(delta)
 		_handle_punches(delta)
 		_update_stamina(delta)
 		_tick_overload(delta)
@@ -319,10 +325,13 @@ func _move(delta: float) -> void:
 	if gear.rooted():
 		direction = Vector3.ZERO        # the beam roots you in place
 	var move_speed := speed * (block_speed_multiplier if blocking else 1.0) * crew.move_mult() \
-		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult
+		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult \
+		* melee.move_mult()
 
 	var hv: Vector3
-	if dash_timer > 0.0:
+	if melee.charging_now():
+		hv = dyn.hvel + dyn.knock                     # the shoulder charge drives the momentum itself
+	elif dash_timer > 0.0:
 		dyn.set_dash(dash_dir * dash_speed)
 		hv = dyn.hvel + dyn.knock
 	else:
@@ -347,7 +356,8 @@ func _move(delta: float) -> void:
 func _handle_dash() -> void:
 	if gear.rooted():
 		return
-	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0 or not dyn.can_control() or dyn.bracing:
+	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0 or not dyn.can_control() or dyn.bracing \
+			or melee.hold > 0.0:
 		return
 	if not Input.is_action_just_pressed("dash") or stamina < dash_cost:
 		return
@@ -410,7 +420,7 @@ func _handle_punches(delta: float) -> void:
 		fists[side].visible = not locked
 		if locked:
 			continue
-		if blocking or not can_act:
+		if blocking or not can_act or (melee.busy() and melee.hold <= 0.0):
 			continue
 		if Input.is_action_just_pressed("punch_" + side) and cooldowns[side] <= 0.0 \
 				and gear.can_use_weapon(side):
@@ -444,6 +454,11 @@ func _land_punch(side: String) -> void:
 	var dmg := punch_damage * arm_damage_mult(side) * gear.side_mult(side)
 	var mom := maxf(dyn.momentum(), 0.0)
 	dmg *= 1.0 + 0.35 * mom                           # stepping into a punch puts weight behind it
+	var connects := false
+	for body in punch_areas[side].get_overlapping_bodies():
+		connects = connects or body.is_in_group("kaiju")
+	if connects:
+		dmg *= melee.punch_mult()                     # counter window / holding the kaiju
 	for body in punch_areas[side].get_overlapping_bodies():
 		if body.is_in_group("kaiju"):
 			if randf() < miss_chance():            # damaged head: targeting error
@@ -508,6 +523,9 @@ func take_hit(amount: float, stuns: bool, kind: String, force: float, from: Vect
 		return ""
 	if dyn.down > 0.0:
 		amount *= 1.2                                   # a fallen Jaeger can't roll with the blow
+	elif melee.try_parry(kind, from):
+		take_damage(amount * 0.1, false, kind)
+		return "parry"
 	take_damage(amount, stuns, kind)
 	if dead or crew_lost:
 		return ""

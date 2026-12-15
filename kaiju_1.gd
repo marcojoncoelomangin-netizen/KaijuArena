@@ -136,6 +136,9 @@ var burn_time := 0.0
 var burn_dps := 0.0
 var burn_tick := 0.0
 var stun_time := 0.0
+var down_time := 0.0              # knocked off its feet by the Jaeger
+var down_side := 1.0
+var held := false                 # in the Jaeger's grip
 var fire: CPUParticles3D
 
 @onready var mesh: MeshInstance3D = $MeshInstance3D
@@ -240,6 +243,10 @@ func _apply_genome(power: float) -> void:
 func is_winding_up() -> bool:
 	return state == State.WINDUP or state == State.CHARGE
 
+## Name of the attack being telegraphed (for parry prompts)
+func incoming_kind() -> String:
+	return ATTACK_NAMES[attack_kind]
+
 func behaviour_text() -> String:
 	var bits: Array = [KaijuGenome.PERSONALITIES[g.personality].label]
 	if g.personality == "erratic" and mood != "steady":
@@ -248,6 +255,10 @@ func behaviour_text() -> String:
 		bits.append("bracing")
 	if state == State.FLEE:
 		bits.append("FLEEING")
+	if down_time > 0.0:
+		bits.append("DOWN")
+	if held:
+		bits.append("HELD")
 	if enraged:
 		bits.append("ENRAGED")
 	if not g.mutations.is_empty():
@@ -283,7 +294,7 @@ func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
 	_tick_crits(delta)
 
-	if stun_time > 0.0:
+	if stun_time > 0.0 or down_time > 0.0 or held:
 		velocity.x = move_toward(velocity.x, 0.0, 40.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 40.0 * delta)
 		if not is_on_floor():
@@ -646,8 +657,10 @@ func _reset_pose() -> void:
 	var tw := _new_pose_tween().set_parallel(true)
 	tw.tween_property(mesh, "rotation:x", 0.0, 0.2)
 	tw.tween_property(mesh, "rotation:y", 0.0, 0.2)
-	tw.tween_property(mesh, "position:y", mesh_rest.y, 0.2)
 	tw.tween_property(tail, "rotation:y", 0.0, 0.2)
+	if down_time <= 0.0:
+		tw.tween_property(mesh, "position:y", mesh_rest.y, 0.2)
+		tw.tween_property(mesh, "rotation:z", 0.0, 0.2)
 
 func _animate_brace() -> void:
 	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
@@ -1009,6 +1022,55 @@ func _tick_status(delta: float) -> void:
 		stun_time -= delta
 		if stun_time <= 0.0:
 			flash_mat.albedo_color = Color(1, 0, 0, 0)
+	if down_time > 0.0:
+		down_time -= delta * (0.5 if held else 1.0)
+		if down_time <= 0.0:
+			_get_up()
+
+# ---------- Physical states from Jaeger melee ----------
+func is_down() -> bool:
+	return down_time > 0.0
+
+func is_vulnerable() -> bool:
+	return stun_time > 0.0 or down_time > 0.0 or state == State.RECOVER
+
+func knockdown(duration: float) -> void:
+	if dead or escaping:
+		return
+	var was_down := down_time > 0.0
+	down_time = maxf(down_time, duration)
+	if state == State.WINDUP or state == State.CHARGE or state == State.FLEE or state == State.BRACE:
+		_enter(State.RECOVER)
+	state_timer = maxf(state_timer, 0.4)
+	if was_down:
+		return
+	down_side = [-1.0, 1.0].pick_random()
+	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(mesh, "rotation:z", deg_to_rad(70.0) * down_side, 0.35)
+	tw.tween_property(mesh, "position:y", mesh_rest.y - 2.5 * mesh.scale.y, 0.35)
+	ImpactFx.water_burst(global_position, 1.5)
+	ImpactFx.sound("thud", global_position, 1.3)
+	real_player.add_trauma(0.4)
+
+func _get_up() -> void:
+	down_time = 0.0
+	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(mesh, "rotation:z", 0.0, 0.6)
+	tw.tween_property(mesh, "position:y", mesh_rest.y, 0.6)
+	Fx.splash(global_position, 0.8)
+
+func set_held(on: bool) -> void:
+	held = on and not dead and not escaping
+	if held and (state == State.WINDUP or state == State.CHARGE or state == State.FLEE):
+		_enter(State.RECOVER)
+		_reset_pose()
+
+## A parried attack leaves the kaiju reeling and open
+func on_parried(power: float) -> void:
+	apply_stun(0.6 + 0.5 * power)
+	var away := global_position - real_player.global_position
+	away.y = 0.0
+	shove(away.normalized() * 6.0 * power)
 
 func apply_burn(dps: float, duration: float) -> void:
 	if dead:
