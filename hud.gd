@@ -116,6 +116,9 @@ func _ready() -> void:
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
 		player_ref = player
+		var ch := CombatHud.new()
+		add_child(ch)
+		ch.setup(player, back)
 		player.health_changed.connect(_on_health_changed)
 		player.hit_taken.connect(_on_hit_taken)
 		player.stamina_changed.connect(_on_stamina_changed)
