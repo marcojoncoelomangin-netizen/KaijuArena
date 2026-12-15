@@ -233,11 +233,13 @@ func _refresh() -> void:
 		if j.target.get("scav", false):
 			_label("%s is at the salvage site at %s%s." % [j.name, j.target.city_name,
 				" (second kaiju!)" if j.target.attack else ""])
+			_label("  " + _conditions_text(j.target))
 			_button("Begin escort mission", gs.start_arena_fight.bind(j))
 			_button("Auto-resolve escort", gs.auto_resolve_scav.bind(j))
 			continue
 		var power := gs.kaiju_power(j.target, gs.clock)
 		_label("%s is at %s (kaiju x%.2f)" % [j.name, j.target.city_name, power])
+		_label("  " + _conditions_text(j.target))
 		_button("Auto-resolve", gs.auto_resolve.bind(j))
 		_button("Play fight", gs.start_arena_fight.bind(j))
 
@@ -253,6 +255,7 @@ func _refresh() -> void:
 				found = true
 				_label("Respond to %s at %s (%s):" % [a.kaiju_name, a.city_name,
 					gs.AREA_TYPES[a.area_type].label])
+				_label("  " + _conditions_text(a))
 
 				var options: Array = gs.ready_jaegers() + gs.scrambleable_jaegers()
 				for j in options:
@@ -633,3 +636,8 @@ func _db_detail(g: Dictionary) -> void:
 		for line in g.history.slice(maxi(g.history.size() - 6, 0)):
 			hist += "\n  " + line
 		_label(hist)
+
+# Battlefield and forecast for a mission (rolled once, then fixed until it is resolved)
+func _conditions_text(m: Dictionary) -> String:
+	BattleMaps.ensure(m)
+	return "Battlefield: %s   Weather: %s" % [BattleMaps.label_of(m.map), Weather.forecast_text(m.weather)]

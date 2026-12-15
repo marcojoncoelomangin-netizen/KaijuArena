@@ -43,6 +43,7 @@ const AREA_TYPES := {
 	"port":       {"label": "Port",       "color": Color(0.4, 0.8, 1.0),    "bill_mult": 1.0, "reward_mult": 1.2},
 	"industrial": {"label": "Industrial", "color": Color(1.0, 0.65, 0.2),   "bill_mult": 1.2, "reward_mult": 1.5},
 	"island":     {"label": "Island",     "color": Color(0.5, 1.0, 0.6),    "bill_mult": 0.5, "reward_mult": 0.8},
+	"rural":      {"label": "Farmland",   "color": Color(0.85, 0.8, 0.35),  "bill_mult": 0.6, "reward_mult": 0.9},
 }
 
 const AREAS := {
@@ -60,6 +61,9 @@ const AREAS := {
 	"perth":      {"name": "Perth Coast",     "type": "port",       "pos": Vector2(48, 215)},
 	"atoll":      {"name": "Coral Atoll",     "type": "island",     "pos": Vector2(185, 183)},
 	"wellington": {"name": "Wellington",      "type": "city",       "pos": Vector2(192, 262)},
+	"yangtze":    {"name": "Yangtze Farmland", "type": "rural",     "pos": Vector2(40, 40)},
+	"mekong":     {"name": "Mekong Paddies",  "type": "rural",      "pos": Vector2(12, 104)},
+	"murray":     {"name": "Murray Farmlands", "type": "rural",     "pos": Vector2(118, 230)},
 }
 
 # ---------- State ----------
@@ -103,6 +107,9 @@ var arena_scav := false
 var arena_attack := false
 var arena_genome := {}
 var arena_boat_penalty := 0.0
+var arena_map := ""                   # BattleMaps id for the current fight
+var arena_weather := "clear"          # Weather.TYPES id for the current fight
+var arena_wind := 0.0
 
 func _ready() -> void:
 	eco = Economy.new(self)
@@ -127,6 +134,10 @@ func start_arena_fight(j: Jaeger) -> void:
 	if arena_genome.is_empty():                       # salvage sites and older alerts have none
 		arena_genome = KaijuGenome.generate(arena_power, 0)
 		arena_genome["name"] = j.target.kaiju_name
+	BattleMaps.ensure(j.target)                       # older saves and salvage sites roll here
+	arena_map = j.target.map
+	arena_weather = j.target.weather
+	arena_wind = float(j.target.wind_angle)
 	arena_active = true
 	get_tree().change_scene_to_file(Game.ARENA_SCENE)
 
@@ -803,6 +814,7 @@ func _spawn_alert() -> void:
 		"assigned": null,
 		"resolved": false,
 	}
+	BattleMaps.ensure(alert)                          # battlefield and forecast are fixed per mission
 	alerts.append(alert)
 	if is_return:
 		_log("RETURN: %s \"%s\" is back and makes landfall at %s (%s)!" % [

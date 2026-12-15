@@ -45,8 +45,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_move(delta)
 	var t := Time.get_ticks_msec() * 0.001
-	global_position.y = Fx.WATER_LEVEL + sin(t * 1.6 + phase) * 0.3
-	visual.rotation.z = sin(t * 1.3 + phase) * 0.05
+	var rough := 0.5 + 2.0 * Weather.water_roughness()          # storms toss boats harder
+	global_position.y = Fx.WATER_LEVEL + sin(t * 1.6 + phase) * 0.3 * rough
+	visual.rotation.z = sin(t * 1.3 + phase) * 0.05 * rough
 	visual.rotation.x = cos(t * 1.1 + phase) * 0.03
 
 # Civilians wander, and small boats flee the kaiju. The gunboat overrides this.
@@ -69,8 +70,10 @@ func _move(delta: float) -> void:
 
 func _keep_in_bounds() -> void:
 	var p := global_position
-	if absf(p.x) > 44.0 or absf(p.z) > 44.0:
-		heading = Vector3(-p.x, 0.0, -p.z).normalized()
+	var sea := BattleMaps.boat_rect()
+	if not sea.has_point(Vector2(p.x, p.z)):
+		var c := sea.get_center()
+		heading = Vector3(c.x - p.x, 0.0, c.y - p.z).normalized()
 
 func _face(delta: float) -> void:
 	rotation.y = lerp_angle(rotation.y, atan2(-heading.x, -heading.z), 3.0 * delta)
