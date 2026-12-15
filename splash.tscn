@@ -1,0 +1,30 @@
+[gd_scene format=3 uid="uid://blo035juq71gd"]
+
+[ext_resource type="Script" uid="uid://eraoydu0coga" path="res://splash.gd" id="1_b04ml"]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_50j67"]
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 2.5
+initial_velocity_max = 10.0
+gravity = Vector3(0, 2, 0)
+scale_min = 0.59999996
+scale_max = 1.1999999
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_18whj"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.74431384, 0.8578113, 1, 1)
+
+[sub_resource type="SphereMesh" id="SphereMesh_sak1r"]
+material = SubResource("StandardMaterial3D_18whj")
+radius = 0.25
+height = 0.5
+
+[node name="Splash" type="GPUParticles3D" unique_id=1906996904]
+amount = 48
+lifetime = 0.5
+explosiveness = 1.0
+process_material = SubResource("ParticleProcessMaterial_50j67")
+draw_pass_1 = SubResource("SphereMesh_sak1r")
+script = ExtResource("1_b04ml")

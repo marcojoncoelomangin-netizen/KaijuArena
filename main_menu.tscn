@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://4dhr0ndpnbgr"]
+
+[ext_resource type="Script" uid="uid://cqciubvlylmmt" path="res://main_menu.gd" id="1_06t4h"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_06t4h"]
+size = Vector3(5, 6, 6)
+
+[node name="MainMenu" type="CanvasLayer" unique_id=73098103]
+script = ExtResource("1_06t4h")
+
+[node name="PunchLeft" type="Area3D" parent="." unique_id=7395473]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PunchLeft" unique_id=858377203]
+shape = SubResource("BoxShape3D_06t4h")

@@ -1,0 +1,43 @@
+[gd_scene format=3 uid="uid://blmbufxqvb7uh"]
+
+[ext_resource type="Script" uid="uid://bi7xqvap7lspe" path="res://hud.gd" id="1_37p78"]
+
+[node name="Hud" type="CanvasLayer" unique_id=314676486]
+script = ExtResource("1_37p78")
+
+[node name="MarginContainer" type="MarginContainer" parent="." unique_id=1559835644]
+offset_right = 40.0
+offset_bottom = 40.0
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer" unique_id=182253975]
+layout_mode = 2
+
+[node name="HealthLabel" type="Label" parent="MarginContainer/VBoxContainer" unique_id=498985236]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HealthBar" type="ProgressBar" parent="MarginContainer/VBoxContainer" unique_id=1260838102]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 12)
+layout_mode = 2
+
+[node name="StaminaBar" type="ProgressBar" parent="MarginContainer/VBoxContainer" unique_id=1889936098]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 8)
+layout_mode = 2
+show_percentage = false
+
+[node name="DamageFlash" type="ColorRect" parent="." unique_id=1310696682]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.003921569, 0, 0, 1)

@@ -1,0 +1,634 @@
+extends CharacterBody3D
+
+signal health_changed(current: float, maximum: float)
+signal stamina_changed(current: float, maximum: float, stunned: bool)
+signal hit_taken(softened: bool)
+signal parts_changed(parts: Dictionary)
+signal overload_warning(text: String, level: int)
+signal reactor_blast
+
+# ---------- Overload tuning ----------
+const OVERLOAD_MAX_HULL := 0.35      # overload unlocks at or below this hull fraction
+const OVERLOAD_RATE := 3.0           # base instability per second
+const OVERLOAD_CURVE := 50.0         # lower = instability snowballs faster
+const OVERLOAD_DAMAGE := 2.2
+const OVERLOAD_COOLDOWN := 0.55
+const OVERLOAD_SPEED := 1.35
+const OVERLOAD_STAMINA := 1.5
+const OVERLOAD_REGEN := 3.0
+const OVERLOAD_WARNINGS := [
+	[25.0, "REACTOR UNSTABLE", 1],
+	[50.0, "CONTAINMENT FAILING: COMPONENTS BURNING OUT", 2],
+	[75.0, "REACTOR CRITICAL", 3],
+	[90.0, "MELTDOWN IMMINENT", 4],
+]
+
+# ---------- Component damage tuning ----------
+const COMPONENT_DAMAGE := 1.5        # component points lost per point of hull damage
+const DEFAULT_ZONES := {"head": 1.0, "torso": 1.0, "arm_l": 1.0, "arm_r": 1.0, "leg_l": 1.0, "leg_r": 1.0}
+const HIT_ZONES := {
+	"slam":   {"head": 0.25, "torso": 0.30, "arm_l": 0.20, "arm_r": 0.20, "leg_l": 0.025, "leg_r": 0.025},
+	"sweep":  {"leg_l": 0.40, "leg_r": 0.40, "torso": 0.20},
+	"charge": {"torso": 0.40, "head": 0.10, "arm_l": 0.10, "arm_r": 0.10, "leg_l": 0.15, "leg_r": 0.15},
+	"spit":   {"head": 0.35, "torso": 0.35, "arm_l": 0.15, "arm_r": 0.15},
+}
+
+@export_group("Movement")
+@export var speed := 6.0
+@export var gravity := 20.0
+@export var mouse_sensitivity := 0.002
+
+@export_group("Combat")
+@export var max_health := 100.0
+@export var punch_damage := 20.0
+@export var punch_cooldown := 0.6
+@export var block_damage_multiplier := 0.2
+@export var block_speed_multiplier := 0.4
+@export var blocked_sweep_stun := 1.0
+
+@export_group("Stamina")
+@export var max_stamina := 100.0
+@export var stamina_regen := 30.0
+@export var stamina_regen_delay := 0.8
+@export var block_drain := 12.0
+@export var block_hit_cost := 1.0
+@export var min_stamina_to_block := 10.0
+@export var guard_break_stun := 1.5
+@export var dash_cost := 30.0
+@export var dash_speed := 24.0
+@export var dash_time := 0.25
+@export var dash_cooldown := 0.4
+@export var evade_window := 0.45
+@export var evade_damage_multiplier := 0.3
+
+@export_group("Camera Feel")
+@export var bob_frequency := 1.3
+@export var bob_amplitude := 0.35
+@export var shake_decay := 2.5
+@export var max_shake_offset := 0.6
+@export var max_shake_rotation := 0.05
+
+var health := max_health
+var stamina := max_stamina
+var dead := false
+var blocking := false
+var punch_lock := 0.0
+var block_tween: Tween
+var cooldowns := {"left": 0.0, "right": 0.0}
+
+var stun_timer := 0.0
+var regen_delay := 0.0
+var dash_timer := 0.0
+var dash_cd := 0.0
+var evade_timer := 0.0
+var dash_dir := Vector3.ZERO
+var last_stamina_sent := -1.0
+var last_stunned_sent := false
+
+var bob_time := 0.0
+var last_step_index := -1
+var bob_offset := Vector3.ZERO
+var trauma := 0.0
+var last_pos := Vector3.ZERO
+var base_fov := 75.0
+var base_headlight_energy := 0.0
+var headlight_energy := 0.0
+
+var damage_taken_mult := 1.0
+var speed_mult := 1.0
+var crew: Crew
+var gear: Gear
+var base_stats := {}
+
+# Components (0-100). Copied from the Jaeger at the start of a campaign fight.
+var parts := {"head": 100.0, "torso": 100.0, "arm_l": 100.0, "arm_r": 100.0,
+	"leg_l": 100.0, "leg_r": 100.0}
+
+# Overload state
+var overload_active := false
+var overload_used := false
+var exploded := false
+var instability := 0.0
+var overload_damage := 0.0          # component points burned out by the overload
+var overload_armed_until := 0
+var ov_dmg_timer := 2.0
+var warn_stage := 0
+
+@onready var head: Node3D = $Head
+@onready var camera: Camera3D = $Head/Camera3D
+@onready var headlight: SpotLight3D = get_node_or_null("Head/Camera3D/HeadLight")
+@onready var punch_areas := {"left": $Head/PunchLeft, "right": $Head/PunchRight}
+@onready var fists := {"left": $Head/Camera3D/LeftFist, "right": $Head/Camera3D/RightFist}
+@onready var fist_rest := {"left": $Head/Camera3D/LeftFist.position,
+						   "right": $Head/Camera3D/RightFist.position}
+@onready var fist_block := {"left": Vector3(-1.2, -0.5, -3.5),
+							"right": Vector3(1.2, -0.5, -3.5)}
+
+func _ready() -> void:
+	add_to_group("player")
+	last_pos = global_position
+	base_fov = camera.fov
+	if headlight:
+		base_headlight_energy = headlight.light_energy
+		headlight_energy = base_headlight_energy
+	Game.begin_fight()
+
+	# Remember the unmodified stats so the loadout can be recalculated mid-fight
+	base_stats = {
+		"punch_damage": punch_damage, "punch_cooldown": punch_cooldown,
+		"max_stamina": max_stamina, "stamina_regen": stamina_regen,
+		"block_mult": block_damage_multiplier, "block_drain": block_drain,
+		"dash_cost": dash_cost, "dash_cooldown": dash_cooldown, "dash_speed": dash_speed,
+	}
+	var jg: Jaeger = GameState.arena_jaeger if GameState.arena_active else null
+	if jg != null:
+		health = jg.hull
+		parts = jg.parts.duplicate()
+		head.position.y = jg.head_y()
+	crew = Crew.new()
+	add_child(crew)
+	crew.setup(self, jg)
+	gear = Gear.new()
+	add_child(gear)
+	gear.setup(self, jg)
+	apply_loadout()
+
+	health_changed.emit(health, max_health)
+	_emit_stamina(true)
+
+	if GameState.arena_active and GameState.arena_scav:
+		get_parent().add_child.call_deferred(ScavMission.new())
+	get_parent().add_child.call_deferred(BoatManager.new())
+	get_parent().add_child.call_deferred(DeployIntro.new())
+	
+# ---------- Component helpers ----------
+func part(id: String) -> float:
+	return float(parts[id]) / 100.0
+
+func arm_factor(side: String) -> float:
+	return part("arm_l" if side == "left" else "arm_r")
+
+func legs_factor() -> float:
+	var a := part("leg_l")
+	var b := part("leg_r")
+	return (a + b) * 0.35 + minf(a, b) * 0.3      # the worse leg drags you down more
+
+func arm_damage_mult(side: String) -> float:
+	var a := arm_factor(side)
+	return 0.0 if a <= 0.0 else lerpf(0.4, 1.0, a)
+
+func arm_cooldown_mult(side: String) -> float:
+	return lerpf(1.6, 1.0, arm_factor(side))
+
+func miss_chance() -> float:
+	return (1.0 - part("head")) * 0.3
+
+# ---------- Loadout (strength, hull, traits, solo, components, gear, overload) ----------
+func _bonus(jg: Jaeger, active: Array, key: String) -> float:
+	return jg.bonus(key, active) if jg != null else 0.0
+
+func apply_loadout() -> void:
+	var jg: Jaeger = GameState.arena_jaeger if GameState.arena_active else null
+	var active: Array = crew.active_pilots()
+	var strength := 1.0
+	var hull_regen := 1.0
+	var fatigue_mult := 1.0
+	if jg != null:
+		strength = jg.strength / 100.0
+		speed_mult = jg.speed_stat
+		hull_regen = lerpf(0.5, 1.0, jg.hull / 100.0)
+		var fat := 0.0
+		for p in active:
+			fat += p.fatigue
+		fatigue_mult = 1.0 - (fat / active.size()) / 100.0 * 0.25
+
+	var reactor := part("torso")
+	var arms := (part("arm_l") + part("arm_r")) * 0.5
+	var legs := legs_factor()
+	var ov := overload_active
+
+	punch_damage = base_stats.punch_damage * strength * crew.damage_mult() \
+		* lerpf(0.75, 1.0, reactor) * (1.0 + _bonus(jg, active, "punch_damage")) \
+		* (OVERLOAD_DAMAGE if ov else 1.0)
+	punch_cooldown = base_stats.punch_cooldown * crew.cooldown_mult() \
+		* lerpf(1.3, 1.0, reactor) * (1.0 + _bonus(jg, active, "punch_cooldown")) \
+		* (OVERLOAD_COOLDOWN if ov else 1.0)
+
+	var frac := stamina / max_stamina if max_stamina > 0.0 else 1.0
+	max_stamina = base_stats.max_stamina * (1.0 + _bonus(jg, active, "max_stamina")) \
+		* lerpf(0.6, 1.0, reactor) * (OVERLOAD_STAMINA if ov else 1.0) * gear.stamina_mult()
+	stamina = frac * max_stamina
+	stamina_regen = base_stats.stamina_regen * hull_regen * fatigue_mult \
+		* lerpf(0.5, 1.0, reactor) * (1.0 + _bonus(jg, active, "stamina_regen")) \
+		* (OVERLOAD_REGEN if ov else 1.0) * gear.regen_mult()
+
+	block_damage_multiplier = clampf(
+		base_stats.block_mult * (1.0 - _bonus(jg, active, "block_strength")) * lerpf(1.8, 1.0, arms),
+		0.02, 1.0)
+	block_drain = base_stats.block_drain * (1.0 + _bonus(jg, active, "block_drain"))
+	dash_cost = base_stats.dash_cost * (1.0 + _bonus(jg, active, "dash_cost")) \
+		* lerpf(1.6, 1.0, legs) * (0.5 if ov else 1.0)
+	dash_cooldown = base_stats.dash_cooldown * (1.0 + _bonus(jg, active, "dash_cooldown"))
+	dash_speed = base_stats.dash_speed * lerpf(0.6, 1.0, legs)
+	damage_taken_mult = (1.0 - _bonus(jg, active, "damage_taken")) \
+		* (jg.armor_mult() if jg != null else 1.0) * gear.damage_taken_mult()
+
+	# A damaged head means a dim, unreliable headlight
+	headlight_energy = base_headlight_energy * lerpf(0.25, 1.0, part("head"))
+	if headlight:
+		headlight.light_energy = headlight_energy
+	_emit_stamina(true)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if dead or Game.intro: 
+		return
+	if event.is_action_pressed("eject_left"):
+		crew.order_eject("left")
+	elif event.is_action_pressed("eject_right"):
+		crew.order_eject("right")
+	elif event.is_action_pressed("overload"):
+		request_overload()
+	elif event.is_action_pressed("special"):
+		gear.use_special()
+	elif event.is_action_pressed("navy"):
+		call_navy()
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * mouse_sensitivity)
+		head.rotate_x(-event.relative.y * mouse_sensitivity)
+		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-50), deg_to_rad(50))
+
+func call_navy() -> void:
+	var bm := get_tree().get_first_node_in_group("boat_manager")
+	if bm != null:
+		bm.call_navy()
+
+func _physics_process(delta: float) -> void:
+	if Game.intro:
+		_move(delta)         # still lets gravity settle you onto the seabed
+		return
+	if not dead:
+		stun_timer = maxf(stun_timer - delta, 0.0)
+		dash_timer -= delta
+		dash_cd -= delta
+		evade_timer -= delta
+		regen_delay -= delta
+		_handle_dash()
+	_move(delta)
+	if not dead:
+		_handle_punches(delta)
+		_update_stamina(delta)
+		_tick_overload(delta)
+	_update_camera(delta)
+
+# ---------- Movement ----------
+func _move(delta: float) -> void:
+	var input_dir := Vector2.ZERO
+	if stun_timer <= 0.0 and not dead and not Game.intro:
+		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	if gear.rooted():
+		direction = Vector3.ZERO        # the beam roots you in place
+	var move_speed := speed * (block_speed_multiplier if blocking else 1.0) * crew.move_mult() \
+		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult
+
+	if dash_timer > 0.0:
+		velocity.x = dash_dir.x * dash_speed
+		velocity.z = dash_dir.z * dash_speed
+	else:
+		velocity.x = direction.x * move_speed
+		velocity.z = direction.z * move_speed
+		# An unstable reactor makes the controls twitchy
+		if overload_active and instability > 40.0:
+			var jitter := (instability - 40.0) / 60.0 * 4.0
+			velocity.x += randf_range(-1.0, 1.0) * jitter
+			velocity.z += randf_range(-1.0, 1.0) * jitter
+
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	move_and_slide()
+
+# ---------- Dash ----------
+func _handle_dash() -> void:
+	if gear.rooted():
+		return
+	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0:
+		return
+	if not Input.is_action_just_pressed("dash") or stamina < dash_cost:
+		return
+	_spend(dash_cost)
+	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if gear.thrusters and input_dir != Vector2.ZERO:
+		dash_dir = (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	else:
+		dash_dir = (transform.basis * Vector3(input_dir.x, 0, 1.0)).normalized()
+	dash_timer = dash_time
+	dash_cd = dash_cooldown
+	evade_timer = evade_window
+	add_trauma(0.3)
+	Fx.splash(global_position, 0.8)
+	var tw := create_tween()
+	tw.tween_property(camera, "fov", base_fov + 10.0, 0.08)
+	tw.tween_property(camera, "fov", base_fov, 0.25)
+
+# ---------- Stamina ----------
+func _spend(amount: float, can_break := false) -> void:
+	stamina = maxf(stamina - amount, 0.0)
+	regen_delay = stamina_regen_delay
+	if can_break and stamina <= 0.0 and stun_timer <= 0.0:
+		_stun(guard_break_stun)
+
+func _update_stamina(delta: float) -> void:
+	if blocking:
+		_spend(block_drain * delta, true)
+	elif regen_delay <= 0.0 and stun_timer <= 0.0:
+		stamina = minf(stamina + stamina_regen * delta, max_stamina)
+	_emit_stamina()
+
+func _emit_stamina(force := false) -> void:
+	var stunned := stun_timer > 0.0
+	if force or not is_equal_approx(stamina, last_stamina_sent) or stunned != last_stunned_sent:
+		last_stamina_sent = stamina
+		last_stunned_sent = stunned
+		stamina_changed.emit(stamina, max_stamina, stunned)
+
+func _stun(duration: float) -> void:
+	stun_timer = maxf(stun_timer, duration)
+	_set_block(false)
+	add_trauma(0.8)
+	_emit_stamina(true)
+
+# ---------- Weapons and blocking ----------
+func _handle_punches(delta: float) -> void:
+	punch_lock -= delta
+	var can_act := stun_timer <= 0.0
+	var can_block := part("arm_l") > 0.0 or part("arm_r") > 0.0
+	var want_block := can_act and can_block and Input.is_action_pressed("block") \
+		and punch_lock <= 0.0 and (blocking or stamina >= min_stamina_to_block) \
+		and not gear.rooted()
+	_set_block(want_block)
+
+	for side in ["left", "right"]:
+		cooldowns[side] -= delta
+		# A fist is offline if its pilot ejected (for a few seconds) or its arm is destroyed
+		var locked := crew.side_locked(side) or arm_factor(side) <= 0.0
+		fists[side].visible = not locked
+		if locked:
+			continue
+		if blocking or not can_act:
+			continue
+		if Input.is_action_just_pressed("punch_" + side) and cooldowns[side] <= 0.0 \
+				and gear.can_use_weapon(side):
+			cooldowns[side] = punch_cooldown * arm_cooldown_mult(side) * gear.weapon_cd_mult(side)
+			punch_lock = 0.4
+			gear.use_weapon(side)
+
+func _set_block(want: bool) -> void:
+	if want == blocking:
+		return
+	blocking = want
+	if block_tween:
+		block_tween.kill()
+	block_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD)
+	for side in ["left", "right"]:
+		var target: Vector3 = fist_block[side] if blocking else fist_rest[side]
+		block_tween.tween_property(fists[side], "position", target, 0.12)
+
+func _punch(side: String) -> void:
+	var fist: Node3D = fists[side]
+	var rest: Vector3 = fist_rest[side]
+	var inward := 1.0 if side == "left" else -1.0
+	var tween := create_tween()
+	tween.tween_property(fist, "position", rest + Vector3(inward * 1.5, 1.5, -7.0), 0.1)
+	tween.tween_callback(_land_punch.bind(side))
+	tween.tween_property(fist, "position", rest, 0.3).set_trans(Tween.TRANS_QUAD)
+
+func _land_punch(side: String) -> void:
+	var hit := false
+	var missed := false
+	var dmg := punch_damage * arm_damage_mult(side)
+	for body in punch_areas[side].get_overlapping_bodies():
+		if body.is_in_group("kaiju"):
+			if randf() < miss_chance():            # damaged head: targeting error
+				missed = true
+				continue
+			body.take_damage(dmg)
+			Fx.splash(body.global_position, 0.8)
+			hit = true
+	if hit:
+		crew.on_punch_landed()
+		Fx.hit_stop(0.07)
+	elif missed:
+		crew.chatter.emit("TARGETING", "Lock lost: punch missed", Color(1.0, 0.6, 0.2))
+	add_trauma(0.35 if hit else 0.05)
+
+# ---------- Camera: bob + shake ----------
+func add_trauma(amount: float) -> void:
+	trauma = clampf(trauma + amount, 0.0, 1.0)
+
+func _update_camera(delta: float) -> void:
+	var travelled := Vector2(global_position.x - last_pos.x, global_position.z - last_pos.z).length()
+	last_pos = global_position
+	var moving := is_on_floor() and not dead and (travelled / maxf(delta, 0.0001)) > 0.5
+	var legs := legs_factor()
+
+	var target_bob := Vector3.ZERO
+	if moving:
+		bob_time += delta * bob_frequency * PI
+		target_bob.y = -abs(sin(bob_time)) * bob_amplitude
+		target_bob.x = sin(bob_time) * bob_amplitude * 0.5 * (1.0 + (1.0 - legs) * 1.5)
+		var step_index := int(floor((bob_time - PI / 2.0) / PI))
+		if step_index != last_step_index:
+			last_step_index = step_index
+			_on_footstep()
+	bob_offset = bob_offset.lerp(target_bob, 10.0 * delta)
+
+	var shake := trauma * trauma
+	var shake_offset := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * max_shake_offset
+	camera.rotation = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) \
+		* shake * max_shake_rotation
+	if stun_timer > 0.0:
+		camera.rotation.z += sin(Time.get_ticks_msec() * 0.02) * 0.05
+	if legs < 0.7:                                    # poor balance: the view lurches
+		camera.rotation.z += sin(Time.get_ticks_msec() * 0.006) * (0.7 - legs) * 0.08
+	trauma = maxf(trauma - shake_decay * delta, 0.0)
+	camera.position = bob_offset + shake_offset
+
+func _on_footstep() -> void:
+	add_trauma(0.12)
+	Fx.splash(global_position, 0.4)
+
+# ---------- Damage ----------
+func take_damage(amount: float, stuns := false, kind := "") -> void:
+	if dead:
+		return
+	amount *= damage_taken_mult
+	if overload_active:
+		amount *= 1.0 + instability / 100.0 * 0.25      # an unstable frame is more fragile
+	var was_blocking := blocking
+	var softened := false
+
+	if was_blocking:
+		_spend(amount * block_hit_cost, true)
+		amount *= block_damage_multiplier
+		softened = true
+		if stuns:
+			_stun(blocked_sweep_stun)
+	elif evade_timer > 0.0:
+		amount *= evade_damage_multiplier
+		softened = true
+
+	_damage_part(_pick_zone(kind, was_blocking), amount * COMPONENT_DAMAGE)
+
+	health = maxf(health - amount, 0.0)
+	health_changed.emit(health, max_health)
+	crew.on_hit(amount)
+	hit_taken.emit(softened)
+	add_trauma(0.3 if softened else 0.7)
+	_flicker_light()
+
+	if health <= 0.0:
+		_die()
+	elif not softened:
+		Fx.hit_stop(0.05)
+
+func _pick_zone(kind: String, blocked: bool) -> String:
+	if blocked and randf() < 0.6:                       # you block with your arms
+		return "arm_l" if randf() < 0.5 else "arm_r"
+	var table: Dictionary = HIT_ZONES.get(kind, DEFAULT_ZONES)
+	var total := 0.0
+	for k in table:
+		total += float(table[k])
+	var r := randf() * total
+	for k in table:
+		r -= float(table[k])
+		if r <= 0.0:
+			return k
+	return "torso"
+
+func _damage_part(id: String, amount: float, burnout := false) -> void:
+	var before: float = parts[id]
+	var after := maxf(before - amount, 0.0)
+	parts[id] = after
+	if burnout:
+		overload_damage += before - after
+	if before > 0.0 and after <= 0.0:
+		crew.chatter.emit("DAMAGE", "%s DESTROYED" % Jaeger.PART_NAMES[id].to_upper(), Color(1.0, 0.3, 0.2))
+	parts_changed.emit(parts)
+	apply_loadout()
+
+func _flicker_light() -> void:
+	if headlight == null:
+		return
+	var t := create_tween()
+	t.tween_property(headlight, "light_energy", headlight_energy * 0.1, 0.05)
+	t.tween_property(headlight, "light_energy", headlight_energy, 0.2)
+
+# ---------- Reactor overload ----------
+func overload_available() -> bool:
+	return not dead and not overload_active and not overload_used and not exploded \
+		and health / max_health <= OVERLOAD_MAX_HULL and part("torso") > 0.0 \
+		and not crew.solo() and crew.ejecting_idx == -1 and not crew.used \
+		and GameState.feature("overdrive")
+
+func request_overload() -> void:
+	if dead or exploded:
+		return
+	if not overload_available():
+		var why := "Overload unavailable."
+		if overload_used:
+			why = "The reactor has already been pushed past its limit."
+		elif not GameState.feature("overdrive"):
+			why = "Reactor Overdrive has not been researched."
+		elif health / max_health > OVERLOAD_MAX_HULL:
+			why = "Overload locked: Jaeger is not in critical condition."
+		elif part("torso") <= 0.0:
+			why = "Reactor too damaged to overload."
+		elif crew.used or crew.solo():
+			why = "Overload needs both pilots linked."
+		crew.chatter.emit("REACTOR", why, Color(0.8, 0.8, 0.8))
+		return
+
+	# Two presses within 2.5 seconds: this should never happen by accident
+	var now := Time.get_ticks_msec()
+	if now > overload_armed_until:
+		overload_armed_until = now + 2500
+		crew.chatter.emit("REACTOR", "OVERLOAD IS A LAST RESORT. Press R again to confirm.", Color(1.0, 0.5, 0.2))
+		return
+	_start_overload()
+
+func _start_overload() -> void:
+	overload_active = true
+	overload_used = true
+	instability = 0.0
+	warn_stage = 0
+	ov_dmg_timer = 2.0
+	crew.begin_overload()
+	apply_loadout()
+	stamina = max_stamina
+	_emit_stamina(true)
+	add_trauma(0.9)
+	if headlight:
+		headlight.light_color = Color(1.0, 0.35, 0.2)
+	var tw := create_tween()
+	tw.tween_property(camera, "fov", base_fov + 8.0, 0.2)
+	overload_warning.emit("REACTOR OVERLOAD ENGAGED", 1)
+
+func _tick_overload(delta: float) -> void:
+	if not overload_active or exploded:
+		return
+
+	# Instability snowballs: the higher it is, the faster it climbs
+	var rate := OVERLOAD_RATE * (1.0 + instability / OVERLOAD_CURVE) * crew.overload_rate_mult()
+	instability = minf(instability + rate * delta, 100.0)
+
+	# Rising rumble
+	add_trauma(delta * instability / 100.0 * 3.0)
+	if instability >= 50.0 and randf() < delta * 4.0:
+		_flicker_light()
+
+	# Escalating warnings (and power surges at the urgent stages)
+	while warn_stage < OVERLOAD_WARNINGS.size() and instability >= OVERLOAD_WARNINGS[warn_stage][0]:
+		var w: Array = OVERLOAD_WARNINGS[warn_stage]
+		overload_warning.emit(w[1], w[2])
+		if int(w[2]) >= 3:
+			_stun(0.5)
+		warn_stage += 1
+
+	# Permanent component burnout
+	if instability >= 50.0:
+		ov_dmg_timer -= delta
+		if ov_dmg_timer <= 0.0:
+			ov_dmg_timer = lerpf(2.0, 0.6, (instability - 50.0) / 50.0)
+			var id: String = Jaeger.PART_IDS.pick_random()
+			_damage_part(id, randf_range(4.0, 8.0) + (instability - 50.0) * 0.1, true)
+
+	if instability >= 100.0:
+		_overload_explode()
+
+func _overload_explode() -> void:
+	if exploded:
+		return
+	exploded = true
+	dead = true                          # stops all control, and freezes the kaiju
+	_set_block(false)
+	health = 0.0
+	health_changed.emit(health, max_health)
+	Game.start_ending()
+	reactor_blast.emit()                 # the HUD flashes white
+	var m := Meltdown.new()
+	get_parent().add_child(m)
+	m.start(self)
+
+func _die() -> void:
+	dead = true
+	_set_block(false)
+	Game.start_ending()
+	Engine.time_scale = 0.3
+	add_trauma(1.0)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(head, "position:y", 2.5, 0.45).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(head, "rotation:z", 0.6, 0.45)
+	if headlight:
+		tw.tween_property(headlight, "light_energy", 0.0, 0.4)
+	await get_tree().create_timer(1.6, true, false, true).timeout
+	Game.end_fight(false)
