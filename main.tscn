@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" uid="uid://brm2m16fnuya" path="res://searocks/Rock1.glb" id="5_7mycd"]
 [ext_resource type="PackedScene" uid="uid://ba24yoafypk8q" path="res://searocks/Rock2.glb" id="6_272bh"]
 [ext_resource type="PackedScene" uid="uid://loooybixwu3b" path="res://searocks/Rock3.glb" id="7_272bh"]
+[ext_resource type="Script" path="res://map_loader.gd" id="8_maploader"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_640wx"]
 sky_energy_multiplier = 0.3
@@ -56,6 +57,9 @@ subdivide_depth = 40
 size = Vector3(10, 100, 200)
 
 [node name="Main" type="Node3D" unique_id=461636013]
+
+[node name="MapLoader" type="Node" parent="."]
+script = ExtResource("8_maploader")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1309656184]
 transform = Transform3D(1, 0, 0, 0, 0.64278764, 0.76604444, 0, -0.76604444, 0.64278764, -4.9456787, 13.797985, -3.7527542)

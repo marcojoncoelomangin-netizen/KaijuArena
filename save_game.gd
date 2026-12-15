@@ -139,6 +139,9 @@ static func load_game() -> bool:
 	gs.game_over_reason = data.game_over_reason
 	gs.domes = data.domes
 	gs.cities = data.cities
+	for k in gs.AREAS:                       # regions added after this save was made
+		if not gs.cities.has(k):
+			gs.cities[k] = gs.AREAS[k].duplicate(true)
 	gs.next_alert_time = data.next_alert_time
 	gs.next_payday = data.next_payday
 	gs.alert_counter = data.alert_counter

@@ -56,6 +56,7 @@ func _ready() -> void:
 	target_drift = jg.drift if jg != null else 72.0
 	s = jg.height / 60.0 if jg != null else 1.0
 	ground = Vector3(player.global_position.x, 0.0, player.global_position.z)
+	ground.y = BattleMaps.ground_y(ground)             # quays and fields are above the seabed
 	fwd = -player.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
@@ -99,7 +100,7 @@ func _build_ui() -> void:
 	title.text = "INITIALIZING DRIFT"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", Color(0.6, 0.9, 1.0))
+	title.add_theme_color_override("font_color", UiStyle.ACCENT)
 	drift_box.add_child(title)
 
 	pct_label = Label.new()
@@ -125,12 +126,14 @@ func _build_ui() -> void:
 
 	note = Label.new()
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 10)
+	note.add_theme_font_size_override("font_size", UiStyle.SIZE_BODY)
+	note.add_theme_color_override("font_color", UiStyle.MUTED)
 	drift_box.add_child(note)
 
 	var hint := Label.new()
 	hint.text = "Hold Enter to skip"
-	hint.modulate.a = 0.5
+	hint.modulate.a = 0.6
+	hint.add_theme_font_size_override("font_size", UiStyle.SIZE_SMALL + 1)
 	layer.add_child(hint)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
 	hint.grow_horizontal = Control.GROW_DIRECTION_BEGIN

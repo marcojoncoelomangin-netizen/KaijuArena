@@ -374,6 +374,7 @@ func create_site(alert: Dictionary) -> bool:
 	sites.append({
 		"id": site_counter, "scav": true,
 		"city_name": alert.city_name, "pos": alert.pos, "area_type": alert.area_type,
+		"map": alert.get("map", ""),                     # same battlefield, fresh weather
 		"kaiju_name": alert.kaiju_name, "power": power,
 		"base_power": power * randf_range(0.7, 1.0),     # strength of a possible second kaiju
 		"spawn_time": gs.clock, "expires": gs.clock + SITE_LIFETIME,
