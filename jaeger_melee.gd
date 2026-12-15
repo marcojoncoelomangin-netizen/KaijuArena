@@ -225,6 +225,9 @@ func _start_charge() -> void:
 	if p.dyn.momentum() < CHARGE_MIN_MOMENTUM:
 		p.crew.chatter.emit("COMBAT", "Need a running start to shoulder-charge", Color(0.8, 0.8, 0.8))
 		return
+	if p.legs_factor() < 0.3:
+		p.crew.chatter.emit("DAMAGE", "Legs too damaged to charge", Color(1.0, 0.6, 0.3))
+		return
 	if p.stamina < CHARGE_COST or p.dyn.bal >= JaegerDynamics.Bal.OFF_BALANCE:
 		return
 	p._spend(CHARGE_COST)

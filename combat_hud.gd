@@ -67,6 +67,13 @@ func _process(_delta: float) -> void:
 	var t: String = JaegerDynamics.BAL_NAMES[bal]
 	if dyn.brace_k > 0.5:
 		t += "  |  BRACED"
+	var head: float = player.part("head")
+	if head <= 0.7:
+		t += "  |  COCKPIT %d%%" % int(head * 100.0)
+		if head <= 0.35:
+			col = Color(1.0, 0.25, 0.2) if fmod(Time.get_ticks_msec() * 0.0033, 2.0) < 1.0 else col
+	if player.brownout > 0.0:
+		t += "  |  POWER LOW"
 	state_label.text = t
 	state_label.add_theme_color_override("font_color", col)
 	fill.bg_color = col

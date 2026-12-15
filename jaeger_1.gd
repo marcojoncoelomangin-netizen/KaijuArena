@@ -128,6 +128,8 @@ var overload_damage := 0.0          # component points burned out by the overloa
 var overload_armed_until := 0
 var ov_dmg_timer := 2.0
 var warn_stage := 0
+var brownout := 0.0                  # damaged reactor: brief power drops
+var brownout_cd := 6.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -322,6 +324,7 @@ func _physics_process(delta: float) -> void:
 		_handle_punches(delta)
 		_update_stamina(delta)
 		_tick_overload(delta)
+		_tick_reactor(delta)
 	_update_camera(delta)
 
 # ---------- Movement ----------
@@ -334,7 +337,7 @@ func _move(delta: float) -> void:
 		direction = Vector3.ZERO        # the beam roots you in place
 	var move_speed := speed * (block_speed_multiplier if blocking else 1.0) * crew.move_mult() \
 		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult \
-		* melee.move_mult()
+		* melee.move_mult() * (0.7 if brownout > 0.0 else 1.0)
 
 	var hv: Vector3
 	if melee.charging_now():
@@ -394,7 +397,7 @@ func _spend(amount: float, can_break := false) -> void:
 func _update_stamina(delta: float) -> void:
 	if blocking:
 		_spend(block_drain * delta, true)
-	elif regen_delay <= 0.0 and stun_timer <= 0.0:
+	elif regen_delay <= 0.0 and stun_timer <= 0.0 and brownout <= 0.0:
 		stamina = minf(stamina + stamina_regen * delta, max_stamina)
 	_emit_stamina()
 
@@ -611,6 +614,7 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 	if before > 0.0 and after <= 0.0:
 		crew.chatter.emit("DAMAGE", "%s DESTROYED" % Jaeger.PART_NAMES[id].to_upper(), Color(1.0, 0.3, 0.2))
 	if id == "head" and not burnout:
+		_cockpit_warnings(before / 100.0, after / 100.0)
 		if before / 100.0 > HEAD_BLIND and after / 100.0 <= HEAD_BLIND:
 			crew.chatter.emit("TARGETING", "HEAD SENSORS FAILING: weak points can no longer be tracked",
 				Color(1.0, 0.5, 0.2))
@@ -621,19 +625,37 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 func targeting_online() -> bool:
 	return part("head") > HEAD_BLIND or trait_bonus("sensor_link") > 0.0
 
-# The cockpit is in the head: the more wrecked it is, the likelier a hit kills someone inside
+# The cockpit is in the head. Ordinary damage never kills a pilot: only a heavy hit on a breached
+# cockpit (head at or below HEAD_BLIND) can, and the odds climb as the head is wrecked further.
 func _roll_pilot_death(head_left: float, part_amount: float) -> void:
-	if dead or crew_lost or part_amount <= 0.0:
+	if dead or crew_lost or part_amount < 8.0 or head_left > HEAD_BLIND:
 		return
 	var seats: Array = crew.seated()
 	if seats.is_empty():
 		return
 	var victim: int = seats.pick_random()
 	var guard := clampf(crew.pilots[victim].own_bonus("head_protection"), 0.0, 0.9)
-	var wreck := 1.0 - head_left
-	var chance := HEAD_DEATH_RISK * wreck * wreck * clampf(part_amount / 25.0, 0.0, 1.5) * (1.0 - guard)
+	var breach := 1.0 - head_left / HEAD_BLIND
+	var chance := HEAD_DEATH_RISK * breach * breach * clampf(part_amount / 25.0, 0.0, 1.5) * (1.0 - guard)
 	if randf() < chance:
 		crew.kill_pilot(victim)
+
+const COCKPIT_WARNINGS := [
+	[0.70, "Cockpit armour cracked.", 0],
+	[0.50, "COCKPIT BREACH WARNING: neural feedback spiking.", 1],
+	[0.35, "COCKPIT INTEGRITY CRITICAL: pilots exposed to direct hits.", 2],
+	[0.15, "COCKPIT FAILING. Protect the head or get out.", 3],
+]
+
+func _cockpit_warnings(before: float, after: float) -> void:
+	for w in COCKPIT_WARNINGS:
+		if before > float(w[0]) and after <= float(w[0]):
+			var cols := [Color(1.0, 0.8, 0.4), Color(1.0, 0.6, 0.25), Color(1.0, 0.35, 0.2), Color(1.0, 0.15, 0.15)]
+			crew.chatter.emit("COCKPIT", w[1], cols[int(w[2])])
+			add_trauma(0.2 + 0.15 * int(w[2]))
+	# Hits to a damaged head jolt the neural link (strain, not death)
+	if after < 0.5 and before > after:
+		crew.on_hit((before - after) * 30.0)
 
 func on_crew_lost() -> void:
 	crew_lost = true
@@ -648,6 +670,20 @@ func on_crew_lost() -> void:
 	await get_tree().create_timer(CREW_LOST_HOLD, true, false, true).timeout
 	if not dead and not Game.get_tree().paused:
 		Game.end_fight(false, "crew_lost")
+
+## A reactor housing below 35% browns out now and then: no stamina regen, sluggish drive, dim light
+func _tick_reactor(delta: float) -> void:
+	brownout = maxf(brownout - delta, 0.0)
+	var r := part("torso")
+	if r > 0.35 or overload_active:
+		return
+	brownout_cd -= delta
+	if brownout_cd <= 0.0:
+		brownout_cd = lerpf(4.0, 12.0, r / 0.35) * randf_range(0.7, 1.3)
+		brownout = 0.8
+		_flicker_light()
+		if randf() < 0.4:
+			crew.chatter.emit("REACTOR", "Power fluctuation!", Color(1.0, 0.7, 0.3))
 
 func _flicker_light() -> void:
 	if headlight == null:

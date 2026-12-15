@@ -74,7 +74,7 @@ func momentum() -> float:
 
 func turn_cap() -> float:
 	var t := clampf((mass - 0.7) / 0.8, 0.0, 1.0)
-	var r := lerpf(TURN_RATE_LIGHT, TURN_RATE_HEAVY, t)
+	var r := lerpf(TURN_RATE_LIGHT, TURN_RATE_HEAVY, t) * lerpf(0.6, 1.0, p.legs_factor())
 	if bracing:
 		r *= 0.55
 	if bal == Bal.OFF_BALANCE:
@@ -228,7 +228,7 @@ func take_impact(force: float, from: Vector3, kind: String, can_knockdown := tru
 	var exposure := 1.0 if facing > 0.5 else (1.35 if facing > -0.5 else 1.75)
 	var legs: float = lerpf(0.6, 1.0, p.legs_factor())
 	var steadiness := lerpf(0.55, 1.0, stability / 100.0)
-	var resist := mass * brace_mult * legs * steadiness
+	var resist := mass * brace_mult * legs * steadiness * lerpf(0.75, 1.0, p.part("torso"))
 	var r := force * exposure / maxf(resist, 0.05)
 
 	# Shove scales with the ratio; imposed velocity interrupts your own movement
