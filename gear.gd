@@ -189,7 +189,7 @@ func _fire_plasma(side: String) -> void:
 	var aim := _aim()
 	var origin: Vector3 = fist.global_position + aim * 2.5
 	var target: Vector3 = player.head.global_position + aim * 40.0
-	var dir := _spread((target - origin).normalized(), float(player.miss_chance()) * 25.0)
+	var dir := _spread((target - origin).normalized(), float(player.miss_chance()) * 25.0 + CombatWeather.aim_error_deg())
 	var dmg: float = float(player.punch_damage) * PLASMA_DAMAGE * float(player.arm_damage_mult(side)) * side_mult(side)
 	_spawn_projectile(origin, dir * PLASMA_SPEED, Color(0.3, 0.9, 1.0), 0.6, dmg, 0.0, 2.0, "plasma", side)
 	player.add_trauma(0.08)
@@ -401,7 +401,8 @@ func _flame_mesh(radius: float) -> SphereMesh:
 # --- War Machine ---
 func _fire_cannon() -> void:
 	var aim := _aim()
-	var deg := lerpf(CANNON_MIN_SPREAD, CANNON_MAX_SPREAD, bloom) + float(player.miss_chance()) * 20.0
+	var deg := lerpf(CANNON_MIN_SPREAD, CANNON_MAX_SPREAD, bloom) + float(player.miss_chance()) * 20.0 \
+		+ CombatWeather.aim_error_deg()
 	var dir := _spread(aim, deg)
 	var origin: Vector3 = player.camera.to_global(Vector3(3.6, 2.2, -6.5))
 	var dmg: float = float(player.punch_damage) * CANNON_DAMAGE * special_mult()
@@ -493,6 +494,7 @@ func _update_projectiles(delta: float) -> void:
 	for p in projectiles.duplicate():
 		var node: Node3D = p["node"]
 		p["life"] -= delta
+		p["vel"] += CombatWeather.drift(delta)       # crosswind pushes shots off line
 		node.global_position += p["vel"] * delta
 		var hit := false
 		if k != null and _kaiju_hit(node.global_position, k, p["extra"]):

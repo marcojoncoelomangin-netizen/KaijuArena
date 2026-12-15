@@ -8,6 +8,9 @@ var navy: GunBoat
 
 func _ready() -> void:
 	add_to_group("boat_manager")
+	var sea := BattleMaps.boat_rect()
+	if sea.size.x <= 0.0 or sea.size.y <= 0.0:
+		return                                         # landlocked map: no boats, no navy
 	if not GameState.arena_scav:                       # no civilians in salvage escorts
 		for i in randi_range(FISHING_COUNT.x, FISHING_COUNT.y):
 			_spawn("fishing")
@@ -31,7 +34,8 @@ func _free_spot() -> Vector3:
 			avoid.append(n.global_position)
 	var pos := Vector3.ZERO
 	for i in 25:
-		pos = Vector3(randf_range(-42.0, 42.0), Fx.WATER_LEVEL, randf_range(-42.0, 42.0))
+		var sea := BattleMaps.boat_rect()
+		pos = Vector3(randf_range(sea.position.x, sea.end.x), Fx.WATER_LEVEL, randf_range(sea.position.y, sea.end.y))
 		var ok := true
 		for a in avoid:
 			if Vector2(pos.x - a.x, pos.z - a.z).length() < 16.0:
@@ -54,6 +58,8 @@ func call_navy() -> void:
 		_say(reason, Color(0.8, 0.8, 0.8))
 	else:
 		_say("Gunboat engaging the kaiju!")
+		if CombatWeather.air_support() < 0.6:
+			_say("Spotter helicopters grounded by the weather: expect scattered fire.", Color(0.8, 0.85, 1.0))
 
 func hud_text() -> String:
 	return "" if navy == null else "[B] NAVY GUNBOAT: " + navy.hud_state()

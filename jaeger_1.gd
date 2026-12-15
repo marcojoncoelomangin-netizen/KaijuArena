@@ -34,6 +34,14 @@ const HIT_ZONES := {
 	"sweep":  {"leg_l": 0.40, "leg_r": 0.40, "torso": 0.20},
 	"charge": {"torso": 0.40, "head": 0.10, "arm_l": 0.10, "arm_r": 0.10, "leg_l": 0.15, "leg_r": 0.15},
 	"spit":   {"head": 0.35, "torso": 0.35, "arm_l": 0.15, "arm_r": 0.15},
+	# Physical holds and bites go for what they can reach
+	"grab":   {"arm_l": 0.35, "arm_r": 0.35, "torso": 0.30},
+	"bite":   {"head": 0.35, "arm_l": 0.25, "arm_r": 0.25, "torso": 0.15},
+	"drag":   {"arm_l": 0.30, "arm_r": 0.30, "leg_l": 0.20, "leg_r": 0.20},
+	"shove":  {"torso": 0.60, "arm_l": 0.20, "arm_r": 0.20},
+	"pin":    {"torso": 0.50, "leg_l": 0.25, "leg_r": 0.25},
+	"maul":   {"head": 0.30, "torso": 0.40, "arm_l": 0.15, "arm_r": 0.15},
+	"throw":  {"torso": 0.40, "leg_l": 0.30, "leg_r": 0.30},
 }
 
 @export_group("Movement")
@@ -101,6 +109,9 @@ var damage_taken_mult := 1.0
 var speed_mult := 1.0
 var crew: Crew
 var gear: Gear
+var dyn: JaegerDynamics
+var melee: JaegerMelee
+var arena_env: Node = null
 var base_stats := {}
 
 # Components (0-100). Copied from the Jaeger at the start of a campaign fight.
@@ -117,6 +128,8 @@ var overload_damage := 0.0          # component points burned out by the overloa
 var overload_armed_until := 0
 var ov_dmg_timer := 2.0
 var warn_stage := 0
+var brownout := 0.0                  # damaged reactor: brief power drops
+var brownout_cd := 6.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -149,12 +162,20 @@ func _ready() -> void:
 		health = jg.hull
 		parts = jg.parts.duplicate()
 		head.position.y = jg.head_y()
+	CombatInput.ensure()
 	crew = Crew.new()
 	add_child(crew)
 	crew.setup(self, jg)
 	gear = Gear.new()
 	add_child(gear)
 	gear.setup(self, jg)
+	dyn = JaegerDynamics.new()
+	add_child(dyn)
+	dyn.setup(self, jg)
+	melee = JaegerMelee.new()
+	add_child(melee)
+	melee.setup(self, jg)
+	CombatWeather.on_lightning(_on_lightning)
 	apply_loadout()
 
 	health_changed.emit(health, max_health)
@@ -260,7 +281,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Looking around is allowed once the drift starts, before the drop has finished
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and (not Game.intro or Game.intro_look):
-		rotate_y(-event.relative.x * mouse_sensitivity)
+		dyn.add_yaw(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
 		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-50), deg_to_rad(50))
 	if Game.intro:
@@ -281,8 +302,19 @@ func call_navy() -> void:
 	if bm != null:
 		bm.call_navy()
 
+## Near strikes cost footing and fuzz the sensors (Weather sets the static); controls are never touched
+func _on_lightning(pos: Vector3, radius: float, _damage: float) -> void:
+	if dead or crew_lost or Game.intro:
+		return
+	dyn.on_lightning(pos, radius)
+	var d := Vector2(global_position.x - pos.x, global_position.z - pos.z).length()
+	if d <= radius * 3.0:
+		_flicker_light()
+		crew.chatter.emit("SENSORS", "Lightning strike! Sensor static.", Color(0.75, 0.85, 1.0))
+
 func _physics_process(delta: float) -> void:
 	if Game.intro:
+		dyn.tick(delta, false)
 		_move(delta)         # still lets gravity settle you onto the seabed
 		return
 	if crew_lost:
@@ -295,46 +327,59 @@ func _physics_process(delta: float) -> void:
 		dash_cd -= delta
 		evade_timer -= delta
 		regen_delay -= delta
+		dyn.tick(delta, Input.is_action_pressed("brace"))
 		_handle_dash()
 	_move(delta)
 	if not dead:
+		melee.tick(delta)
 		_handle_punches(delta)
 		_update_stamina(delta)
 		_tick_overload(delta)
+		_tick_reactor(delta)
 	_update_camera(delta)
 
 # ---------- Movement ----------
 func _move(delta: float) -> void:
 	var input_dir := Vector2.ZERO
-	if stun_timer <= 0.0 and not dead and not Game.intro and not crew_lost:
+	if stun_timer <= 0.0 and not dead and not Game.intro and not crew_lost and dyn.can_control():
 		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	if gear.rooted():
 		direction = Vector3.ZERO        # the beam roots you in place
 	var move_speed := speed * (block_speed_multiplier if blocking else 1.0) * crew.move_mult() \
-		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult
+		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult \
+		* melee.move_mult() * (0.7 if brownout > 0.0 else 1.0)
 
-	if dash_timer > 0.0:
-		velocity.x = dash_dir.x * dash_speed
-		velocity.z = dash_dir.z * dash_speed
+	var hv: Vector3
+	if melee.charging_now():
+		hv = dyn.hvel + dyn.knock                     # the shoulder charge drives the momentum itself
+	elif dash_timer > 0.0:
+		dyn.set_dash(dash_dir * dash_speed)
+		hv = dyn.hvel + dyn.knock
 	else:
-		velocity.x = direction.x * move_speed
-		velocity.z = direction.z * move_speed
+		# Momentum: the frame speeds up and slows down according to its weight
+		hv = dyn.drive(direction * move_speed, delta)
 		# An unstable reactor makes the controls twitchy
 		if overload_active and instability > 40.0:
 			var jitter := (instability - 40.0) / 60.0 * 4.0
-			velocity.x += randf_range(-1.0, 1.0) * jitter
-			velocity.z += randf_range(-1.0, 1.0) * jitter
+			hv.x += randf_range(-1.0, 1.0) * jitter
+			hv.z += randf_range(-1.0, 1.0) * jitter
+	velocity.x = hv.x
+	velocity.z = hv.z
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
+	var pre_speed := Vector2(velocity.x, velocity.z).length()
 	move_and_slide()
+	if is_on_wall() and not dead:
+		dyn.on_collide(pre_speed, get_wall_normal())
 
 # ---------- Dash ----------
 func _handle_dash() -> void:
 	if gear.rooted():
 		return
-	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0:
+	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0 or not dyn.can_control() or dyn.bracing \
+			or melee.hold > 0.0:
 		return
 	if not Input.is_action_just_pressed("dash") or stamina < dash_cost:
 		return
@@ -363,7 +408,7 @@ func _spend(amount: float, can_break := false) -> void:
 func _update_stamina(delta: float) -> void:
 	if blocking:
 		_spend(block_drain * delta, true)
-	elif regen_delay <= 0.0 and stun_timer <= 0.0:
+	elif regen_delay <= 0.0 and stun_timer <= 0.0 and brownout <= 0.0:
 		stamina = minf(stamina + stamina_regen * delta, max_stamina)
 	_emit_stamina()
 
@@ -383,7 +428,7 @@ func _stun(duration: float) -> void:
 # ---------- Weapons and blocking ----------
 func _handle_punches(delta: float) -> void:
 	punch_lock -= delta
-	var can_act := stun_timer <= 0.0
+	var can_act := stun_timer <= 0.0 and dyn.can_control()
 	var can_block := part("arm_l") > 0.0 or part("arm_r") > 0.0
 	var want_block := can_act and can_block and Input.is_action_pressed("block") \
 		and punch_lock <= 0.0 and (blocking or stamina >= min_stamina_to_block) \
@@ -397,7 +442,7 @@ func _handle_punches(delta: float) -> void:
 		fists[side].visible = not locked
 		if locked:
 			continue
-		if blocking or not can_act:
+		if blocking or not can_act or (melee.busy() and melee.hold <= 0.0):
 			continue
 		if Input.is_action_just_pressed("punch_" + side) and cooldowns[side] <= 0.0 \
 				and gear.can_use_weapon(side):
@@ -429,14 +474,25 @@ func _land_punch(side: String) -> void:
 	var hit := false
 	var missed := false
 	var dmg := punch_damage * arm_damage_mult(side) * gear.side_mult(side)
+	var mom := maxf(dyn.momentum(), 0.0)
+	dmg *= 1.0 + 0.35 * mom                           # stepping into a punch puts weight behind it
+	var connects := false
+	for body in punch_areas[side].get_overlapping_bodies():
+		connects = connects or body.is_in_group("kaiju")
+	if connects:
+		dmg *= melee.punch_mult()                     # counter window / holding the kaiju
 	for body in punch_areas[side].get_overlapping_bodies():
 		if body.is_in_group("kaiju"):
 			if randf() < miss_chance():            # damaged head: targeting error
 				missed = true
 				continue
 			body.take_damage(dmg)
+			if body.has_method("shove"):
+				body.shove(-global_transform.basis.z * (2.0 + 6.0 * mom) * dyn.mass, 0.0)
 			crew.record_hit(side, dmg)
 			Fx.splash(body.global_position, 0.8)
+			ImpactFx.fluid(fists[side].global_position - global_transform.basis.z * 3.0, 0.6 + mom)
+			ImpactFx.sound("thud", body.global_position, 0.6 + mom * 0.4)
 			hit = true
 	if hit:
 		crew.on_punch_landed()
@@ -475,6 +531,7 @@ func _update_camera(delta: float) -> void:
 	if legs < 0.7:                                    # poor balance: the view lurches
 		camera.rotation.z += sin(Time.get_ticks_msec() * 0.006) * (0.7 - legs) * 0.08
 	trauma = maxf(trauma - shake_decay * delta, 0.0)
+	camera.rotation += dyn.camera_rotation()
 	camera.position = bob_offset + shake_offset
 
 func _on_footstep() -> void:
@@ -482,6 +539,24 @@ func _on_footstep() -> void:
 	Fx.splash(global_position, 0.4)
 
 # ---------- Damage ----------
+## Physical kaiju hits: damage, then a shove / stagger / knockdown from force against this frame's weight.
+func take_hit(amount: float, stuns: bool, kind: String, force: float, from: Vector3) -> String:
+	if dead:
+		return ""
+	if dyn.down > 0.0:
+		amount *= 1.2                                   # a fallen Jaeger can't roll with the blow
+	elif melee.try_parry(kind, from):
+		take_damage(amount * 0.1, false, kind)
+		return "parry"
+	take_damage(amount, stuns, kind)
+	if dead or crew_lost:
+		return ""
+	if blocking:
+		force *= 0.8
+	elif evade_timer > 0.0:
+		force *= 0.4
+	return dyn.take_impact(force, from, kind)
+
 func take_damage(amount: float, stuns := false, kind := "") -> void:
 	if dead:
 		return
@@ -512,7 +587,14 @@ func take_damage(amount: float, stuns := false, kind := "") -> void:
 	if spine:
 		add_trauma(0.0 if softened else 0.06)
 	else:
-		add_trauma(0.3 if softened else 0.7)
+		# Visible reactions (recoil, sparks, shed plating) carry the hit; shake is kept light
+		add_trauma(0.15 if softened else 0.35)
+		dyn.kick(-0.06 if softened else -0.14, randf_range(-0.08, 0.08))
+		var front := camera.global_position - camera.global_transform.basis.z * 4.0 - Vector3(0, 1.0, 0)
+		ImpactFx.sparks(front, 0.6 if softened else 1.2, camera.global_transform.basis.z)   # toward the viewer
+		if not softened and amount > 6.0:
+			ImpactFx.armour(front, clampf(amount / 15.0, 0.5, 2.0))
+		ImpactFx.sound("clang" if softened else "thud", global_position, clampf(amount / 15.0, 0.3, 1.2))
 		_flicker_light()
 
 	if health <= 0.0:
@@ -542,7 +624,17 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 		overload_damage += before - after
 	if before > 0.0 and after <= 0.0:
 		crew.chatter.emit("DAMAGE", "%s DESTROYED" % Jaeger.PART_NAMES[id].to_upper(), Color(1.0, 0.3, 0.2))
+	if not burnout and (before > 50.0 and after <= 50.0 or before > 0.0 and after <= 0.0):
+		# Plating tears away: a visible burst from that side of the frame
+		var side := -1.0 if id.ends_with("_l") else (1.0 if id.ends_with("_r") else 0.0)
+		var hgt := 1.5 if id.begins_with("leg") else (head.position.y if id == "head" else head.position.y * 0.6)
+		var at := global_position + global_transform.basis.x * side * 3.0 + Vector3(0, hgt, 0) \
+			- global_transform.basis.z * 3.0
+		ImpactFx.armour(at, 2.0)
+		ImpactFx.sparks(at, 1.5)
+		ImpactFx.sound("crunch", at, 0.9)
 	if id == "head" and not burnout:
+		_cockpit_warnings(before / 100.0, after / 100.0)
 		if before / 100.0 > HEAD_BLIND and after / 100.0 <= HEAD_BLIND:
 			crew.chatter.emit("TARGETING", "HEAD SENSORS FAILING: weak points can no longer be tracked",
 				Color(1.0, 0.5, 0.2))
@@ -551,21 +643,41 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 	apply_loadout()
 
 func targeting_online() -> bool:
+	if CombatWeather.sensors_jammed():
+		return false
 	return part("head") > HEAD_BLIND or trait_bonus("sensor_link") > 0.0
 
-# The cockpit is in the head: the more wrecked it is, the likelier a hit kills someone inside
+# The cockpit is in the head. Ordinary damage never kills a pilot: only a heavy hit on a breached
+# cockpit (head at or below HEAD_BLIND) can, and the odds climb as the head is wrecked further.
 func _roll_pilot_death(head_left: float, part_amount: float) -> void:
-	if dead or crew_lost or part_amount <= 0.0:
+	if dead or crew_lost or part_amount < 8.0 or head_left > HEAD_BLIND:
 		return
 	var seats: Array = crew.seated()
 	if seats.is_empty():
 		return
 	var victim: int = seats.pick_random()
 	var guard := clampf(crew.pilots[victim].own_bonus("head_protection"), 0.0, 0.9)
-	var wreck := 1.0 - head_left
-	var chance := HEAD_DEATH_RISK * wreck * wreck * clampf(part_amount / 25.0, 0.0, 1.5) * (1.0 - guard)
+	var breach := 1.0 - head_left / HEAD_BLIND
+	var chance := HEAD_DEATH_RISK * breach * breach * clampf(part_amount / 25.0, 0.0, 1.5) * (1.0 - guard)
 	if randf() < chance:
 		crew.kill_pilot(victim)
+
+const COCKPIT_WARNINGS := [
+	[0.70, "Cockpit armour cracked.", 0],
+	[0.50, "COCKPIT BREACH WARNING: neural feedback spiking.", 1],
+	[0.35, "COCKPIT INTEGRITY CRITICAL: pilots exposed to direct hits.", 2],
+	[0.15, "COCKPIT FAILING. Protect the head or get out.", 3],
+]
+
+func _cockpit_warnings(before: float, after: float) -> void:
+	for w in COCKPIT_WARNINGS:
+		if before > float(w[0]) and after <= float(w[0]):
+			var cols := [Color(1.0, 0.8, 0.4), Color(1.0, 0.6, 0.25), Color(1.0, 0.35, 0.2), Color(1.0, 0.15, 0.15)]
+			crew.chatter.emit("COCKPIT", w[1], cols[int(w[2])])
+			add_trauma(0.2 + 0.15 * int(w[2]))
+	# Hits to a damaged head jolt the neural link (strain, not death)
+	if after < 0.5 and before > after:
+		crew.on_hit((before - after) * 30.0)
 
 func on_crew_lost() -> void:
 	crew_lost = true
@@ -580,6 +692,20 @@ func on_crew_lost() -> void:
 	await get_tree().create_timer(CREW_LOST_HOLD, true, false, true).timeout
 	if not dead and not Game.get_tree().paused:
 		Game.end_fight(false, "crew_lost")
+
+## A reactor housing below 35% browns out now and then: no stamina regen, sluggish drive, dim light
+func _tick_reactor(delta: float) -> void:
+	brownout = maxf(brownout - delta, 0.0)
+	var r := part("torso")
+	if r > 0.35 or overload_active:
+		return
+	brownout_cd -= delta
+	if brownout_cd <= 0.0:
+		brownout_cd = lerpf(4.0, 12.0, r / 0.35) * randf_range(0.7, 1.3)
+		brownout = 0.8
+		_flicker_light()
+		if randf() < 0.4:
+			crew.chatter.emit("REACTOR", "Power fluctuation!", Color(1.0, 0.7, 0.3))
 
 func _flicker_light() -> void:
 	if headlight == null:
