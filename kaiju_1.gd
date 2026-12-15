@@ -519,7 +519,7 @@ func _update_target(delta: float) -> void:
 
 func _nearest_boat() -> Node3D:
 	var best: Node3D = null
-	var best_d := boat_notice_range * lerpf(0.6, 1.0, Weather.visibility_mult())   # fog hides boats from it too
+	var best_d := boat_notice_range * lerpf(0.6, 1.0, CombatWeather.visibility())   # fog hides boats from it too
 	for b in get_tree().get_nodes_in_group("boats"):
 		if not _valid(b) or b.kind == "navy":
 			continue

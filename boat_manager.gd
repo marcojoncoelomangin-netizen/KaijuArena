@@ -58,7 +58,7 @@ func call_navy() -> void:
 		_say(reason, Color(0.8, 0.8, 0.8))
 	else:
 		_say("Gunboat engaging the kaiju!")
-		if Weather.air_support_mult() < 0.6:
+		if CombatWeather.air_support() < 0.6:
 			_say("Spotter helicopters grounded by the weather: expect scattered fire.", Color(0.8, 0.85, 1.0))
 
 func hud_text() -> String:

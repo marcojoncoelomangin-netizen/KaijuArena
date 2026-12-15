@@ -198,7 +198,7 @@ func _tick_weather(delta: float) -> void:
 	var k := 0.35 if bracing else 1.0
 	sway(CombatWeather.ambient_balance_loss(p.global_position) * k * delta / sqrt(maxf(mass, 0.3)))
 	# Strong gusts now and then: a visible shove the pilot can brace against
-	var wind := Weather.wind_vector()
+	var wind := CombatWeather.wind()
 	var w := wind.length()
 	gust_cd -= delta
 	if w >= CombatWeather.GUST_MIN_WIND and gust_cd <= 0.0:

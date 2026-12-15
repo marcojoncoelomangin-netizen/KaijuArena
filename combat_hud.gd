@@ -81,7 +81,7 @@ func _process(_delta: float) -> void:
 			col = Color(1.0, 0.25, 0.2) if fmod(Time.get_ticks_msec() * 0.0033, 2.0) < 1.0 else col
 	if player.brownout > 0.0:
 		t += "  |  POWER LOW"
-	var stat := Weather.sensor_interference()
+	var stat := CombatWeather.interference()
 	if stat > 0.05:
 		t += "  |  SENSOR STATIC"
 	static_rect.color.a = stat * randf_range(0.08, 0.22)

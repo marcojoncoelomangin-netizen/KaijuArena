@@ -175,7 +175,7 @@ func _ready() -> void:
 	melee = JaegerMelee.new()
 	add_child(melee)
 	melee.setup(self, jg)
-	Weather.lightning_strike.connect(_on_lightning)
+	CombatWeather.on_lightning(_on_lightning)
 	apply_loadout()
 
 	health_changed.emit(health, max_health)
