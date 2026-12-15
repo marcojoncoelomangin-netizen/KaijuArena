@@ -2,14 +2,15 @@ class_name SaveGame
 extends RefCounted
 
 const PATH := "user://kaiju_campaign.save"
-const VERSION := 1
+const VERSION := 2                 # 2: pair drift and relationships live on pilots
 
 const JAEGER_FIELDS := ["name", "home", "strength", "height", "speed_stat", "illegal", "hull", "status",
 	"pos", "from_pos", "dest_pos", "depart_time", "busy_until", "transfer_to", "kills", "rush",
-	"repair_from", "repair_start", "repair_paid", "drift", "weapon_l", "weapon_r", "special",
+	"repair_from", "repair_start", "repair_paid", "weapon_l", "weapon_r", "special",
 	"mods", "parts", "repair_from_parts", "burnout"]
-const PILOT_FIELDS := ["name", "xp", "level", "pending_picks", "personality", "courage", "loyalty",
-	"ambition", "proficiency", "fatigue", "fights", "bond", "ejected"]
+const PILOT_FIELDS := ["uid", "name", "xp", "level", "pending_picks", "personality", "courage", "loyalty",
+	"ambition", "proficiency", "fatigue", "fights", "ejected", "morale", "fear", "kills", "backstory",
+	"activity_day", "prestige", "prestige_unlocked", "partner_uid"]
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -42,6 +43,12 @@ static func save() -> bool:
 		"kaiju_db": gs.kaiju_db,
 		"jaegers": jaegers, "reserve": reserve, "alerts": alerts,
 		"eco": _pack_eco(gs.eco),
+		"recruits": gs.life.recruits.map(func(r): return {"pilot": _pack_pilot(r.pilot), "price": r.price, "tier": r.tier}),
+		"next_recruit_refresh": gs.life.next_recruit_refresh,
+		"events_queue": gs.events.queue.duplicate(true),
+		"events_fired": gs.events.last_fired.duplicate(),
+		"events_last": gs.events.last_any,
+		"last_mission": gs.last_mission.duplicate(true),
 	}
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f == null:
@@ -56,6 +63,11 @@ static func _pack_pilot(p: Pilot) -> Dictionary:
 		d[k] = p.get(k)
 	d["traits"] = Array(p.traits)
 	d["memories"] = Array(p.memories).duplicate(true)
+	d["history"] = Array(p.history)
+	d["weapon_prof"] = p.weapon_prof.duplicate()
+	d["relations"] = p.relations.duplicate(true)
+	d["pick_offer"] = p.pick_offer.duplicate()
+	d["prestige_offer"] = p.prestige_offer.duplicate()
 	return d
 
 static func _pack_jaeger(j: Jaeger) -> Dictionary:
@@ -115,7 +127,8 @@ static func load_game() -> bool:
 		return false
 	var data = f.get_var()
 	f.close()
-	if typeof(data) != TYPE_DICTIONARY or int(data.get("version", 0)) != VERSION:
+	var version := int(data.get("version", 0)) if typeof(data) == TYPE_DICTIONARY else 0
+	if version < 1 or version > VERSION:
 		return false
 
 	var gs := GameState
@@ -151,6 +164,18 @@ static func load_game() -> bool:
 
 	_unpack_eco(data.eco)
 
+	gs.life.reset()
+	gs.events.reset()
+	gs.last_summary = {}
+	gs.last_mission = data.get("last_mission", {})
+	for r in data.get("recruits", []):
+		gs.life.recruits.append({"pilot": _unpack_pilot(r.pilot), "price": float(r.price), "tier": str(r.tier)})
+	gs.life.next_recruit_refresh = float(data.get("next_recruit_refresh", 0.0))
+	gs.events.queue.assign(data.get("events_queue", []))
+	gs.events.last_fired = data.get("events_fired", {})
+	gs.events.last_any = float(data.get("events_last", -999.0))
+	gs.life.refresh_recruits()
+
 	# Re-link each Jaeger's target (an alert or a salvage site)
 	for i in gs.jaegers.size():
 		var td: Dictionary = data.jaegers[i]
@@ -177,6 +202,14 @@ static func _unpack_pilot(d: Dictionary) -> Pilot:
 			p.set(k, d[k])
 	p.traits.assign(d.get("traits", []))
 	p.memories.assign(d.get("memories", []))
+	p.history.assign(d.get("history", []))
+	if d.has("weapon_prof"):
+		p.weapon_prof = d.weapon_prof
+	p.relations = d.get("relations", {})
+	p.pick_offer = d.get("pick_offer", [])
+	p.prestige_offer = d.get("prestige_offer", [])
+	if p.pending_picks > 0 and p.pick_offer.is_empty():
+		p.roll_offer()                      # older saves had no offers
 	return p
 
 static func _unpack_jaeger(d: Dictionary) -> Jaeger:
@@ -187,6 +220,14 @@ static func _unpack_jaeger(d: Dictionary) -> Jaeger:
 	j.pilots.clear()
 	for pd in d.get("pilots", []):
 		j.pilots.append(_unpack_pilot(pd))
+	j.link_pilots()
+	# Version 1 kept drift on the Jaeger and a single bond per pilot
+	if d.has("drift"):
+		j.drift = float(d.drift)
+		var pds: Array = d.get("pilots", [])
+		for i in mini(pds.size(), j.pilots.size()):
+			if pds[i].has("bond"):
+				j.pilots[i].bond = float(pds[i].bond)
 	return j
 
 static func _unpack_eco(d: Dictionary) -> void:

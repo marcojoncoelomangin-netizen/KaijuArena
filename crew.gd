@@ -108,6 +108,17 @@ var lock_timer := 0.0
 var killed: Array = [false, false]
 var crew_lost := false
 
+# Per-seat fight statistics for the battle summary (left seat = index 0)
+var stats: Array = [
+	{"swings": 0, "hits": 0, "damage": 0.0, "crits": 0, "peak_fear": 0.0},
+	{"swings": 0, "hits": 0, "damage": 0.0, "crits": 0, "peak_fear": 0.0},
+]
+var weapon_uses: Array = [{}, {}]     # seat -> weapon id -> uses
+var special_uses := 0
+var special_damage := 0.0
+var damage_taken := 0.0
+var last_hit_seat := 0
+
 # Solo state
 var strain := 0.0
 var peak_strain := 0.0
@@ -143,6 +154,45 @@ func active_pilots() -> Array:
 func solo_pilot() -> Pilot:
 	return pilots[1 - ejected_idx] if ejected_idx != -1 else null
 
+func pair_drift() -> float:
+	return jaeger.drift if jaeger != null else 72.0
+
+# Which seat drives that arm: its own pilot, or the survivor when flying solo
+func seat_for_side(side: String) -> int:
+	var i := 0 if side == "left" else 1
+	if ejected_idx == i:
+		return 1 - i
+	return i
+
+func pilot_for_side(side: String) -> Pilot:
+	return pilots[seat_for_side(side)]
+
+# ---------- Fight statistics ----------
+func record_use(side: String, weapon: String) -> void:
+	if side == "special":
+		special_uses += 1
+		for i in seated():
+			weapon_uses[i][weapon] = int(weapon_uses[i].get(weapon, 0)) + 1
+		return
+	var i := seat_for_side(side)
+	stats[i].swings += 1
+	weapon_uses[i][weapon] = int(weapon_uses[i].get(weapon, 0)) + 1
+
+func record_hit(side: String, dmg: float) -> void:
+	if side == "special":
+		special_damage += dmg
+		var seats := seated()
+		for i in seats:
+			stats[i].damage += dmg / float(seats.size())
+		return
+	var i := seat_for_side(side)
+	stats[i].hits += 1
+	stats[i].damage += dmg
+	last_hit_seat = i
+
+func record_crit() -> void:
+	stats[last_hit_seat].crits += 1
+
 func side_locked(side: String) -> bool:
 	var i := 0 if side == "left" else 1
 	return ejected_idx == i and lock_timer > 0.0
@@ -153,15 +203,20 @@ func _prof() -> float:
 
 func move_mult() -> float:
 	var strain_pen := 1.0 - clampf((strain - 50.0) / 50.0, 0.0, 1.0) * 0.2
-	if not solo():
+	if not solo() or _solo_master():
 		return strain_pen
 	return lerpf(0.65, 0.95, _prof()) * strain_pen
 	
 func damage_mult() -> float:
-	return lerpf(0.6, 0.95, _prof()) if solo() else 1.0
+	return lerpf(0.6, 0.95, _prof()) if solo() and not _solo_master() else 1.0
 
 func cooldown_mult() -> float:
-	return lerpf(1.5, 1.05, _prof()) if solo() else 1.0
+	return lerpf(1.5, 1.05, _prof()) if solo() and not _solo_master() else 1.0
+
+# Lone Wolf: the solo pilot flies without the usual penalties
+func _solo_master() -> bool:
+	var sp := solo_pilot()
+	return sp != null and not sp.kia and sp.own_bonus("solo_mastery") > 0.0
 
 func _hull_frac() -> float:
 	var h: float = player.health
@@ -175,7 +230,9 @@ func _kaiju_frac() -> float:
 	return clampf(float(k.health) / float(k.max_health), 0.0, 1.0)
 
 func _base_fear(i: int) -> float:
-	return (100.0 - pilots[i].courage) * 0.4
+	# Courage sets the floor; lingering fear and a low mood raise it before the fight even starts
+	var p := pilots[i]
+	return (100.0 - p.courage) * 0.4 + p.fear * 0.3 + maxf(50.0 - p.morale, 0.0) * 0.2
 
 func _drift(amount: float) -> void:
 	if jaeger != null:
@@ -183,11 +240,14 @@ func _drift(amount: float) -> void:
 
 # ---------- Events from the player ----------
 func on_hit(amount: float) -> void:
+	damage_taken += amount
 	for i in 2:
 		var p := pilots[i]
 		var mult := 1.3 if p.personality == "fearful" else 1.0
 		var calm := 1.0 - minf(float(p.fights), 12.0) * 0.03      # experience steadies nerves
-		fear[i] = minf(fear[i] + amount * 0.9 * mult * calm, 100.0)
+		var nerve := 1.0 - clampf(p.own_bonus("fear_resist"), 0.0, 0.9)
+		fear[i] = minf(fear[i] + amount * 0.9 * mult * calm * nerve, 100.0)
+		stats[i].peak_fear = maxf(float(stats[i].peak_fear), fear[i])
 
 func on_punch_landed() -> void:
 	for i in 2:
@@ -209,7 +269,8 @@ func want_score(i: int) -> float:
 	var h := _holds(i)
 	var danger := clampf((0.5 - _hull_frac()) / 0.5, 0.0, 1.0)
 	var s: float = danger + fear[i] / 100.0 * 0.5 + p.fatigue / 100.0 * 0.25 \
-		- p.courage / 100.0 * 0.4 - float(h.loyal) - float(h.glory) - float(h.exp)
+		- p.courage / 100.0 * 0.4 - float(h.loyal) - float(h.glory) - float(h.exp) \
+		+ maxf(40.0 - p.morale, 0.0) / 100.0 * 0.4
 	if p.personality == "pragmatic":
 		s += 0.12
 	return s
@@ -243,7 +304,8 @@ func _tick_strain(delta: float) -> void:
 	lock_timer = maxf(lock_timer - delta, 0.0)
 	overload_cd = maxf(overload_cd - delta, 0.0)
 	var sp := solo_pilot()
-	var rate := STRAIN_BASE * lerpf(1.6, 0.35, _prof()) * (1.0 + sp.fatigue / 100.0 * 0.3)
+	var rate := STRAIN_BASE * lerpf(1.6, 0.35, _prof()) * (1.0 + sp.fatigue / 100.0 * 0.3) \
+		* (1.0 - clampf(sp.own_bonus("strain_resist"), 0.0, 0.85))
 	strain = minf(strain + rate * delta, STRAIN_MAX)
 	peak_strain = maxf(peak_strain, strain)
 	if strain >= STRAIN_MAX and overload_cd <= 0.0:
@@ -364,7 +426,7 @@ func order_eject(side: String) -> void:
 func _start_eject(i: int, cause: String) -> void:
 	used = true
 	ejecting_idx = i
-	eject_timer = EJECT_TIME
+	eject_timer = EJECT_TIME / (1.0 + pilots[i].own_bonus("eject_speed"))
 	eject_cause = cause
 	player.add_trauma(0.4)
 
@@ -435,7 +497,7 @@ func finish_fight(won: bool) -> void:
 	finished = true
 	for p in pilots:
 		p.fights += 1
-		p.fatigue = minf(p.fatigue + 12.0, 100.0)
+		p.fatigue = minf(p.fatigue + 12.0 * (1.0 - clampf(p.own_bonus("fatigue_resist"), 0.0, 0.9)), 100.0)
 	var sp := solo_pilot()
 	if sp != null and not sp.kia:
 		sp.fatigue = minf(sp.fatigue + peak_strain * 0.3, 100.0)

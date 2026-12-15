@@ -156,10 +156,33 @@ func use_weapon(side: String) -> void:
 	if cost > 0.0:
 		player._spend(cost)
 	punch_bloom = 1.0
+	player.crew.record_use(side, _weapon(side))
 	match _weapon(side):
 		"plasma": _fire_plasma(side)
 		"sword": _swing(side)
 		_: player._punch(side)
+
+# The pilot on that side (or the solo pilot) brings their weapon skill; Marksman-type traits add on
+func side_mult(side: String) -> float:
+	var w := _weapon(side)
+	var p: Pilot = player.crew.pilot_for_side(side)
+	var m := 1.0
+	if p != null:
+		m = 0.95 + 0.2 * p.weapon_skill(w) / 100.0
+	if w != "fist":
+		m *= 1.0 + float(player.trait_bonus("weapon_damage"))
+	return m
+
+func special_mult() -> float:
+	var skill := 0.0
+	var active: Array = player.crew.active_pilots()
+	for p in active:
+		skill += p.weapon_skill(special_id)
+	skill /= maxf(float(active.size()), 1.0)
+	return (0.95 + 0.2 * skill / 100.0) * (1.0 + float(player.trait_bonus("weapon_damage")))
+
+func _spec_cd_mult() -> float:
+	return maxf(1.0 + float(player.trait_bonus("special_cooldown")), 0.3)
 
 func _fire_plasma(side: String) -> void:
 	var fist: Node3D = player.fists[side]
@@ -167,8 +190,8 @@ func _fire_plasma(side: String) -> void:
 	var origin: Vector3 = fist.global_position + aim * 2.5
 	var target: Vector3 = player.head.global_position + aim * 40.0
 	var dir := _spread((target - origin).normalized(), float(player.miss_chance()) * 25.0)
-	var dmg: float = float(player.punch_damage) * PLASMA_DAMAGE * float(player.arm_damage_mult(side))
-	_spawn_projectile(origin, dir * PLASMA_SPEED, Color(0.3, 0.9, 1.0), 0.6, dmg, 0.0, 2.0)
+	var dmg: float = float(player.punch_damage) * PLASMA_DAMAGE * float(player.arm_damage_mult(side)) * side_mult(side)
+	_spawn_projectile(origin, dir * PLASMA_SPEED, Color(0.3, 0.9, 1.0), 0.6, dmg, 0.0, 2.0, "plasma", side)
 	player.add_trauma(0.08)
 	var rest: Vector3 = player.fist_rest[side]
 	var tw := create_tween()
@@ -200,8 +223,9 @@ func _sword_hit(side: String) -> void:
 			var reach := flat.length() - 3.4 * s
 			var ang := rad_to_deg(fwd.normalized().angle_to(flat.normalized()))
 			if reach <= SWORD_REACH and ang <= SWORD_ARC:
-				var dmg: float = float(player.punch_damage) * SWORD_DAMAGE * float(player.arm_damage_mult(side))
+				var dmg: float = float(player.punch_damage) * SWORD_DAMAGE * float(player.arm_damage_mult(side)) * side_mult(side)
 				k.take_damage(dmg, false, "blade")
+				player.crew.record_hit(side, dmg)
 				Fx.splash(k.global_position, 0.8)
 				hit = true
 	if hit:
@@ -224,6 +248,7 @@ func use_special() -> void:
 		"laser": _start_laser()
 		"dragon": _start_flames()
 		"warmachine": _fire_cannon()
+	player.crew.record_use("special", special_id)
 
 func _say(text: String) -> void:
 	player.crew.chatter.emit("SYSTEM", text, Color(0.85, 0.85, 0.85))
@@ -244,7 +269,7 @@ func _start_laser() -> void:
 
 func _end_laser() -> void:
 	spec_state = "idle"
-	spec_cd = BEAM_COOLDOWN
+	spec_cd = BEAM_COOLDOWN * _spec_cd_mult()
 	if beam:
 		beam.visible = false
 	if orb:
@@ -258,7 +283,9 @@ func _beam_damage() -> void:
 	var dir := _aim()
 	for i in 25:
 		if _kaiju_hit(origin + dir * (2.0 + 2.5 * i), k, 1.2):
-			k.take_damage(float(player.punch_damage) * BEAM_DAMAGE, true, "beam")
+			var bdmg: float = float(player.punch_damage) * BEAM_DAMAGE * special_mult()
+			k.take_damage(bdmg, true, "beam")
+			player.crew.record_hit("special", bdmg)
 			# Pinned while the beam is on it; the stun lingers a moment after the beam stops
 			k.apply_stun(BEAM_STUN_HOLD)
 			if not beam_stunned:
@@ -308,7 +335,7 @@ func _start_flames() -> void:
 
 func _end_flames() -> void:
 	spec_state = "idle"
-	spec_cd = FLAME_COOLDOWN
+	spec_cd = FLAME_COOLDOWN * _spec_cd_mult()
 	for f in flames:
 		f.emitting = false
 
@@ -326,8 +353,9 @@ func _flame_damage() -> void:
 	var dist := flat.length() - 3.4 * s
 	var arc := FLAME_ARC + rad_to_deg(atan2(3.4 * s, maxf(flat.length(), 1.0)))
 	if dist <= FLAME_RANGE and rad_to_deg(fwd.normalized().angle_to(flat.normalized())) <= arc:
-		var base: float = float(player.punch_damage)
+		var base: float = float(player.punch_damage) * special_mult()
 		k.take_damage(base * FLAME_DAMAGE, true, "fire")
+		player.crew.record_hit("special", base * FLAME_DAMAGE)
 		k.apply_burn(base * BURN_DPS, BURN_TIME)
 
 func _build_flames() -> void:
@@ -376,9 +404,9 @@ func _fire_cannon() -> void:
 	var deg := lerpf(CANNON_MIN_SPREAD, CANNON_MAX_SPREAD, bloom) + float(player.miss_chance()) * 20.0
 	var dir := _spread(aim, deg)
 	var origin: Vector3 = player.camera.to_global(Vector3(3.6, 2.2, -6.5))
-	var dmg: float = float(player.punch_damage) * CANNON_DAMAGE
+	var dmg: float = float(player.punch_damage) * CANNON_DAMAGE * special_mult()
 	_spawn_projectile(origin, dir * CANNON_SPEED, Color(1.0, 0.6, 0.2), 1.1, dmg, CANNON_STUN, 1.2, "cannon")
-	spec_cd = CANNON_COOLDOWN
+	spec_cd = CANNON_COOLDOWN * _spec_cd_mult()
 	punch_bloom = 1.0                       # the recoil itself spoils follow-up shots
 	player.add_trauma(0.7)
 	Fx.splash(player.global_position, 0.6)
@@ -443,7 +471,7 @@ func _style_weapon(side: String, id: String) -> void:
 	fist.material_override = mat
 
 func _spawn_projectile(origin: Vector3, vel: Vector3, color: Color, radius: float,
-		damage: float, stun := 0.0, extra := 1.5, kind := "plasma") -> void:
+		damage: float, stun := 0.0, extra := 1.5, kind := "plasma", side := "special") -> void:
 	var m := MeshInstance3D.new()
 	var s := SphereMesh.new()
 	s.radius = radius
@@ -458,7 +486,7 @@ func _spawn_projectile(origin: Vector3, vel: Vector3, color: Color, radius: floa
 	get_tree().current_scene.add_child(m)
 	m.global_position = origin
 	projectiles.append({"node": m, "vel": vel, "life": 3.0, "damage": damage,
-		"stun": stun, "extra": extra, "kind": kind})
+		"stun": stun, "extra": extra, "kind": kind, "side": side})
 
 func _update_projectiles(delta: float) -> void:
 	var k := _kaiju()
@@ -470,6 +498,7 @@ func _update_projectiles(delta: float) -> void:
 		if k != null and _kaiju_hit(node.global_position, k, p["extra"]):
 			hit = true
 			k.take_damage(p["damage"], false, p["kind"], node.global_position)
+			player.crew.record_hit(p["side"], p["damage"])
 			if p["stun"] > 0.0:
 				k.apply_stun(p["stun"])
 				Fx.hit_stop(0.08)

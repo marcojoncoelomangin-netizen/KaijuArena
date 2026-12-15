@@ -88,6 +88,10 @@ var next_payday := 24.0
 var alert_counter := 0
 
 var eco: Economy
+var life: PilotLife
+var events: CampaignEvents
+var last_summary := {}                # battle summary waiting to be shown on the command screen
+var last_mission := {}                # what happened most recently, for contextual events
 
 # ---------- Arena handoff ----------
 var campaign_active := false
@@ -102,6 +106,8 @@ var arena_boat_penalty := 0.0
 
 func _ready() -> void:
 	eco = Economy.new(self)
+	life = PilotLife.new(self)
+	events = CampaignEvents.new(self)
 
 # Quick Fight has every feature; campaign fights need the research
 func feature(id: String) -> bool:
@@ -110,6 +116,7 @@ func feature(id: String) -> bool:
 func start_arena_fight(j: Jaeger) -> void:
 	if j.status != Jaeger.Status.FIGHTING or j.target == null:
 		return
+	j.link_pilots()
 	arena_jaeger = j
 	arena_scav = j.target.get("scav", false)
 	arena_attack = j.target.get("attack", false)
@@ -150,6 +157,7 @@ func finish_arena(won: bool, hull_left: float, outcome := "") -> void:
 	var meltdown: bool = outcome == "meltdown" or (pl != null and pl.get("exploded") == true)
 	if pl != null and pl.get("crew") != null:
 		pl.crew.finish_fight(won)
+		life.capture_crew(pl.crew)
 		for line in pl.crew.story:
 			_log(line)
 		_bury_kia(j)
@@ -194,11 +202,11 @@ func _refill_crew(j: Jaeger) -> void:
 			p = reserve_pilots.pop_front()
 		else:
 			p = Pilot.new()
-		p.bond = 50.0
 		p.ejected = false
 		j.pilots.append(p)
+		p.log_event(life.day(), "Assigned to %s as a replacement pilot." % j.name)
 		_log("%s is assigned to %s as a replacement pilot." % [p.name, j.name])
-	j.drift = minf(j.drift, randf_range(40.0, 65.0))     # a new pairing has to find its sync again
+	j.link_pilots()           # a new pairing starts from its own drift
 	
 # ---------- New game ----------
 func new_game() -> void:
@@ -233,6 +241,14 @@ func new_game() -> void:
 	for j in jaegers:
 		_assign_pilots(j)
 	eco.reset()
+	life.reset()
+	events.reset()
+	last_summary = {}
+	last_mission = {}
+	life.refresh_recruits(true)
+	for j in jaegers:
+		for p in j.pilots:
+			p.log_event(1, "Assigned to %s." % j.name)
 
 	kaiju_db.clear()
 	kaiju_counter = 0
@@ -292,7 +308,7 @@ func dispatch(j: Jaeger, alert: Dictionary) -> void:
 	changed.emit()
 
 func advance() -> void:
-	if game_over or not pending_fights().is_empty():
+	if game_over or not pending_fights().is_empty() or not events.queue.is_empty():
 		return
 	for j in jaegers:
 		if j.status == Jaeger.Status.ON_SITE:
@@ -307,8 +323,11 @@ func advance() -> void:
 	_check_new_species()
 	eco.tick(elapsed)
 	_rest_pilots(elapsed)
+	life.rest(elapsed)
 	_process_events()
 	_retry_repairs()
+	life.refresh_recruits()
+	events.tick(elapsed)
 	_check_game_over()
 	changed.emit()
 
@@ -338,13 +357,15 @@ func resolve_fight(j: Jaeger, won: bool, hull_left: float, outcome := "") -> voi
 	pending_report = {}
 	
 	var alert: Dictionary = j.target
+	life.open_summary(j, alert, won, outcome)
+	_summary_report_lines(rep)
 	j.hull = clampf(hull_left, 0.0, 100.0)
 	var hours_open: float = clock - alert.spawn_time
 
 	if won:
 		alert.resolved = true
 		j.kills += 1
-		var bonus: float = clampf(8.0 - hours_open * 0.3, 1.0, 8.0)
+		var bonus: float = clampf(8.0 - hours_open * 0.3, 1.0, 8.0) * (1.0 + j.bonus("renown"))
 		var atype: Dictionary = AREA_TYPES[alert.area_type]
 		var bill: float = hours_open * 10.0 * alert.base_power * atype.bill_mult
 		confidence = minf(confidence + bonus, 100.0)
@@ -376,9 +397,23 @@ func resolve_fight(j: Jaeger, won: bool, hull_left: float, outcome := "") -> voi
 			_send_home(j)
 	_update_kaiju(alert, j, won, outcome, rep)
 	j.target = null
+	life.close_summary(j, j.hull)
 
 	_check_game_over()
 	changed.emit()
+
+# What the kaiju did, for the battle summary
+func _summary_report_lines(rep: Dictionary) -> void:
+	if rep.is_empty() or life._open.is_empty():
+		return
+	var lines: Array = life._open.lines
+	if int(rep.get("crit_hits", 0)) > 0:
+		lines.append("Weak points hit: %d." % int(rep.crit_hits))
+	var specials: Array = rep.get("specials", [])
+	if not specials.is_empty():
+		lines.append("Kaiju abilities seen: %s." % ", ".join(specials))
+	if rep.get("fled", false):
+		lines.append("The kaiju broke off and fled into the sea.")
 
 func _send_home(j: Jaeger) -> void:
 	j.from_pos = j.pos
@@ -391,6 +426,7 @@ func _send_home(j: Jaeger) -> void:
 # ---------- Salvage escort results ----------
 func _finish_scav(j: Jaeger, success: bool, hull_left: float) -> void:
 	var site: Dictionary = j.target
+	life.open_summary(j, site, success, "", true)
 	j.hull = clampf(hull_left, 0.0, 100.0)
 	eco.finish_escort(site, success)
 	if j.hull <= 0.0:
@@ -402,9 +438,11 @@ func _finish_scav(j: Jaeger, success: bool, hull_left: float) -> void:
 	else:
 		for p in j.pilots:
 			p.ejected = false
-			p.add_xp(40.0)
+			var levels := p.add_xp(40.0)
+			life.note_xp(p, 40.0, levels)
 		_send_home(j)
 	j.target = null
+	life.close_summary(j, j.hull)
 	_check_game_over()
 	changed.emit()
 
@@ -613,7 +651,7 @@ func _assign_pilots(j: Jaeger) -> void:
 	j.pilots.clear()
 	j.pilots.append(Pilot.new())
 	j.pilots.append(Pilot.new())
-	j.drift = randf_range(45.0, 80.0)
+	j.link_pilots()
 
 # New Jaegers take pilots from the reserve pool first
 func staff_jaeger(j: Jaeger) -> void:
@@ -621,41 +659,59 @@ func staff_jaeger(j: Jaeger) -> void:
 	while j.pilots.size() < 2:
 		if not reserve_pilots.is_empty():
 			var p: Pilot = reserve_pilots.pop_front()
-			p.bond = 50.0
 			p.ejected = false
 			j.pilots.append(p)
 		else:
 			j.pilots.append(Pilot.new())
-	j.drift = randf_range(40.0, 70.0)
+	j.link_pilots()
+	for p in j.pilots:
+		p.log_event(life.day(), "Assigned to %s." % j.name)
 
 func pick_trait(p: Pilot, id: String) -> void:
-	if p.pending_picks <= 0 or p.traits.size() >= Pilot.MAX_TRAITS \
-			or p.traits.has(id) or not Pilot.TRAITS.has(id):
+	if not p.take_trait(id):
 		return
-	p.traits.append(id)
-	p.pending_picks -= 1
+	p.log_event(life.day(), "Learned %s." % Pilot.TRAITS[id].name)
 	_log("%s gained %s." % [p.name, Pilot.TRAITS[id].name])
+	changed.emit()
+
+func pick_prestige(p: Pilot, id: String) -> void:
+	if not p.take_prestige(id):
+		return
+	p.log_event(life.day(), "Earned the Prestige trait %s." % Pilot.PRESTIGE_TRAITS[id].name)
+	_log("%s earned the Prestige trait %s." % [p.name, Pilot.PRESTIGE_TRAITS[id].name])
 	changed.emit()
 
 func pending_picks_total() -> int:
 	var n := 0
-	for j in living_jaegers():
-		for p in j.pilots:
-			n += p.pending_picks
-	for p in reserve_pilots:
+	for p in life.all_pilots():
 		n += p.pending_picks
+		if p.prestige_unlocked and p.prestige == "":
+			n += 1
+	for j in living_jaegers():
+		if not life.pending_veteran(j).is_empty():
+			n += 1
 	return n
 
 func _award_xp(j: Jaeger, won: bool, alert: Dictionary) -> void:
 	var base: float = 70.0 + 40.0 * alert.base_power if won else 25.0
 	var amount: float = base * (1.0 + j.bonus("xp_gain"))
-	var bond_avg := 0.0
+	if j.pilots.size() == 2:
+		var a: Pilot = j.pilots[0]
+		var b: Pilot = j.pilots[1]
+		var bond_avg := (a.bond + b.bond) * 0.5
+		var gain: float = (5.0 if won else 2.0) + (bond_avg - 50.0) * 0.08
+		if gain > 0.0:
+			gain *= 1.0 + (a.own_bonus("drift_growth") + b.own_bonus("drift_growth")) * 0.5
+			if Pilot.has_tag(a, b, "friends"):
+				gain += 1.0
+			if Pilot.has_tag(a, b, "romance"):
+				gain += 2.0
+		j.drift = clampf(j.drift + gain, 0.0, 100.0)
 	for p in j.pilots:
-		bond_avg += p.bond
-	bond_avg /= maxf(float(j.pilots.size()), 1.0)
-	j.drift = clampf(j.drift + (5.0 if won else 2.0) + (bond_avg - 50.0) * 0.08, 0.0, 100.0)
-	for p in j.pilots:
-		if p.add_xp(amount) > 0:
+		var mine := life.xp_share(p, amount)
+		var levels := p.add_xp(mine)
+		life.note_xp(p, mine, levels)
+		if levels > 0:
 			_log("%s reached level %d.%s" % [p.name, p.level,
 				" Trait choice available!" if p.pending_picks > 0 else ""])
 
@@ -664,14 +720,20 @@ func _resolve_pilot_fates(j: Jaeger) -> void:
 		if meltdown_kill:
 			confidence = maxf(confidence - 5.0, 0.0)
 			_log("%s was killed in the reactor meltdown. Confidence -5." % p.name)
+			life.note_fate(p, true)
 			continue
 		var was_ejected: bool = p.ejected
-		p.ejected = false
-		if not was_ejected and randf() < PILOT_DEATH_CHANCE:
+		var guard := clampf(p.own_bonus("head_protection"), 0.0, 0.9)
+		if not was_ejected and randf() < PILOT_DEATH_CHANCE * (1.0 - guard):
 			confidence = maxf(confidence - 5.0, 0.0)
 			_log("%s was killed when %s went down. Confidence -5." % [p.name, j.name])
+			life.note_fate(p, true)
 		else:
+			life.note_fate(p, false)
+			p.ejected = false
+			p.partner_uid = ""
 			reserve_pilots.append(p)
+			p.log_event(life.day(), "Survived the loss of %s." % j.name)
 			_log("%s survived%s." % [p.name, " by ejecting" if was_ejected else ""])
 
 func _auto_eject(j: Jaeger) -> void:

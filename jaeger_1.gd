@@ -191,6 +191,11 @@ func miss_chance() -> float:
 func _bonus(jg: Jaeger, active: Array, key: String) -> float:
 	return jg.bonus(key, active) if jg != null else 0.0
 
+# Trait bonus for the pilots currently aboard (used by gear and the kaiju)
+func trait_bonus(key: String) -> float:
+	var jg: Jaeger = GameState.arena_jaeger if GameState.arena_active else null
+	return _bonus(jg, crew.active_pilots(), key)
+
 func apply_loadout() -> void:
 	var jg: Jaeger = GameState.arena_jaeger if GameState.arena_active else null
 	var active: Array = crew.active_pilots()
@@ -199,12 +204,18 @@ func apply_loadout() -> void:
 	var fatigue_mult := 1.0
 	if jg != null:
 		strength = jg.strength / 100.0
-		speed_mult = jg.speed_stat
+		speed_mult = jg.speed_stat * (1.0 + _bonus(jg, active, "move_speed"))
 		hull_regen = lerpf(0.5, 1.0, jg.hull / 100.0)
 		var fat := 0.0
 		for p in active:
 			fat += p.fatigue
 		fatigue_mult = 1.0 - (fat / active.size()) / 100.0 * 0.25
+
+	# Two pilots in sync hit harder and recover faster; poorly matched pairs fumble
+	var drift_k := clampf(crew.pair_drift() / 100.0, 0.0, 1.0)
+	var sync_dmg := lerpf(0.9, 1.1, drift_k) if not crew.solo() else 1.0
+	var sync_cd := lerpf(1.1, 0.9, drift_k) if not crew.solo() else 1.0
+	strength *= sync_dmg
 
 	var reactor := part("torso")
 	var arms := (part("arm_l") + part("arm_r")) * 0.5
@@ -216,7 +227,7 @@ func apply_loadout() -> void:
 		* (OVERLOAD_DAMAGE if ov else 1.0)
 	punch_cooldown = base_stats.punch_cooldown * crew.cooldown_mult() \
 		* lerpf(1.3, 1.0, reactor) * (1.0 + _bonus(jg, active, "punch_cooldown")) \
-		* (OVERLOAD_COOLDOWN if ov else 1.0)
+		* (OVERLOAD_COOLDOWN if ov else 1.0) * sync_cd
 
 	var frac := stamina / max_stamina if max_stamina > 0.0 else 1.0
 	max_stamina = base_stats.max_stamina * (1.0 + _bonus(jg, active, "max_stamina")) \
@@ -417,13 +428,14 @@ func _punch(side: String) -> void:
 func _land_punch(side: String) -> void:
 	var hit := false
 	var missed := false
-	var dmg := punch_damage * arm_damage_mult(side)
+	var dmg := punch_damage * arm_damage_mult(side) * gear.side_mult(side)
 	for body in punch_areas[side].get_overlapping_bodies():
 		if body.is_in_group("kaiju"):
 			if randf() < miss_chance():            # damaged head: targeting error
 				missed = true
 				continue
 			body.take_damage(dmg)
+			crew.record_hit(side, dmg)
 			Fx.splash(body.global_position, 0.8)
 			hit = true
 	if hit:
@@ -539,19 +551,21 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 	apply_loadout()
 
 func targeting_online() -> bool:
-	return part("head") > HEAD_BLIND
+	return part("head") > HEAD_BLIND or trait_bonus("sensor_link") > 0.0
 
 # The cockpit is in the head: the more wrecked it is, the likelier a hit kills someone inside
 func _roll_pilot_death(head_left: float, part_amount: float) -> void:
 	if dead or crew_lost or part_amount <= 0.0:
 		return
-	var wreck := 1.0 - head_left
-	var chance := HEAD_DEATH_RISK * wreck * wreck * clampf(part_amount / 25.0, 0.0, 1.5)
-	if randf() >= chance:
-		return
 	var seats: Array = crew.seated()
-	if not seats.is_empty():
-		crew.kill_pilot(seats.pick_random())
+	if seats.is_empty():
+		return
+	var victim: int = seats.pick_random()
+	var guard := clampf(crew.pilots[victim].own_bonus("head_protection"), 0.0, 0.9)
+	var wreck := 1.0 - head_left
+	var chance := HEAD_DEATH_RISK * wreck * wreck * clampf(part_amount / 25.0, 0.0, 1.5) * (1.0 - guard)
+	if randf() < chance:
+		crew.kill_pilot(victim)
 
 func on_crew_lost() -> void:
 	crew_lost = true
@@ -629,7 +643,8 @@ func _tick_overload(delta: float) -> void:
 		return
 
 	# Instability snowballs: the higher it is, the faster it climbs
-	var rate := OVERLOAD_RATE * (1.0 + instability / OVERLOAD_CURVE) * crew.overload_rate_mult()
+	var rate := OVERLOAD_RATE * (1.0 + instability / OVERLOAD_CURVE) * crew.overload_rate_mult() \
+		* (1.0 - clampf(trait_bonus("overload_stability"), 0.0, 0.8))
 	instability = minf(instability + rate * delta, 100.0)
 
 	# Rising rumble

@@ -867,7 +867,9 @@ func _pop_crit(c: Dictionary) -> float:
 	real_player.crew.chatter.emit("TARGETING",
 		"CRITICAL: weak point!" if weak else "CRITICAL: nerve cluster, kaiju stunned!",
 		Color(1.0, 0.35, 0.2) if weak else Color(1.0, 0.9, 0.2))
-	return 2.5 if weak else 1.5
+	real_player.crew.record_crit()
+	var bonus: float = float(real_player.trait_bonus("crit_damage")) if real_player.has_method("trait_bonus") else 0.0
+	return (2.5 if weak else 1.5) * (1.0 + bonus)
 
 # ---------- Damage, defences and reactions ----------
 func _apply_defences(amount: float, kind: String, dot: bool) -> float:

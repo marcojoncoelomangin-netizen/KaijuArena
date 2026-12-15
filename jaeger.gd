@@ -71,7 +71,37 @@ var repair_from := 0.0
 var repair_start := 0.0
 var repair_paid := 0.0
 var pilots: Array[Pilot] = []
-var drift := 60.0
+var _drift_free := 60.0
+
+# Drift belongs to the pilot pair, not the frame: swapping a pilot changes it
+var drift: float:
+	get:
+		if pilots.size() >= 2:
+			return float(pilots[0].relation(pilots[1]).drift)
+		return _drift_free
+	set(v):
+		v = clampf(v, 0.0, 100.0)
+		if pilots.size() >= 2:
+			pilots[0].relation(pilots[1]).drift = v
+			pilots[1].relation(pilots[0]).drift = v
+		else:
+			_drift_free = v
+
+# Call whenever the crew changes so each pilot knows who their partner is
+func link_pilots() -> void:
+	for p in pilots:
+		p.partner_uid = ""
+	if pilots.size() >= 2:
+		Pilot.meet(pilots[0], pilots[1])
+		pilots[0].partner_uid = pilots[1].uid
+		pilots[1].partner_uid = pilots[0].uid
+
+func pair_relation() -> Dictionary:
+	return pilots[0].relation(pilots[1]) if pilots.size() >= 2 else {}
+
+func veteran_trait() -> String:
+	var r := pair_relation()
+	return str(r.get("veteran", "")) if not r.is_empty() else ""
 
 var weapon_l := "fist"
 var weapon_r := "fist"
@@ -188,9 +218,18 @@ func trait_strength(id: String, list: Array = []) -> float:
 	return 1.0 if drift >= DRIFT_FULL else DRIFT_LOW_SHARED
 
 func bonus(key: String, list: Array = []) -> float:
+	var src: Array = list if not list.is_empty() else pilots
 	var total := 0.0
 	for id in trait_ids(list):
 		var fx: Dictionary = Pilot.TRAITS[id].fx
 		if fx.has(key):
 			total += float(fx[key]) * trait_strength(id, list)
+	# Prestige traits work at full strength for whoever carries them
+	for p in src:
+		if p.prestige != "":
+			total += float(Pilot.PRESTIGE_TRAITS[p.prestige].fx.get(key, 0.0))
+	# The veteran trait only works while both halves of the pair are aboard
+	var v := veteran_trait()
+	if v != "" and src.size() >= 2:
+		total += float(Pilot.VETERAN_TRAITS[v].fx.get(key, 0.0))
 	return total

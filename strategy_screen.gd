@@ -9,9 +9,10 @@ var db_selected := -1
 var actions: VBoxContainer
 var view := "command"
 var selected_city := ""
-var pick_target: Pilot = null
+var pv: PilotViews
 
 func _ready() -> void:
+	pv = PilotViews.new(self)
 	Game.enter_menu()
 	if not GameState.campaign_active:
 		GameState.new_game()
@@ -135,6 +136,14 @@ func _refresh() -> void:
 		_button("Main Menu", Game.to_menu)
 		return
 
+	# A fight just ended, or a decision is waiting: these come before everything else
+	if not gs.last_summary.is_empty():
+		pv.build_summary()
+		return
+	if not gs.events.queue.is_empty():
+		pv.build_event()
+		return
+
 	if view == "domes":
 		_build_domes()
 		return
@@ -158,10 +167,16 @@ func _refresh() -> void:
 			_build_black()
 			return
 	if view == "pilots":
-		_build_pilots()
+		pv.build_roster()
 		return
-	if view == "pick":
-		_build_pick()
+	if view == "pilot":
+		pv.build_pilot()
+		return
+	if view == "activity":
+		pv.build_activity()
+		return
+	if view == "recruit":
+		pv.build_recruit()
 		return
 	# Fights waiting to be resolved
 	for j in gs.pending_fights():
@@ -456,81 +471,11 @@ func _label(text: String) -> void:
 func _button(text: String, callback: Callable, disabled := false) -> void:
 	var b := Button.new()
 	b.text = text
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # long trait/activity text mustn't widen the column
 	b.disabled = disabled
 	if callback.is_valid():
 		b.pressed.connect(callback)
 	actions.add_child(b)
-# ---------- Pilots view ----------
-func _build_pilots() -> void:
-	var gs := GameState
-	_label("PILOTS & DRIFT")
-	for j in gs.living_jaegers():
-		var sync := "SYNCED" if j.drift >= Jaeger.DRIFT_FULL else "low drift"
-		_label("%s\nDrift %d%% (%s)" % [j.name, int(j.drift), sync])
-		for p in j.pilots:
-			_pilot_block(p)
-		for id in j.trait_ids():
-			var s: float = j.trait_strength(id)
-			_label("  Active: %s x%.2f" % [Pilot.TRAITS[id].name, s])
-	if not gs.reserve_pilots.is_empty():
-		_label("RESERVE PILOTS (survivors)")
-		for p in gs.reserve_pilots:
-			_pilot_block(p)
-	_button("Back", _set_view.bind("command"))
-
-func _pilot_block(p: Pilot) -> void:
-	var names := []
-	for id in p.traits:
-		names.append(Pilot.TRAITS[id].name)
-	var traits_text: String = ", ".join(names) if not names.is_empty() else "no traits"
-	var xp_text: String = "MAX" if p.level >= Pilot.MAX_LEVEL else "%d/%d XP" % [int(p.xp), int(p.xp_needed())]
-	var t := "  %s  Lv%d (%s)  [%s]\n" % [p.name, p.level, xp_text, p.personality_name()]
-	t += "  Courage %d  Loyalty %d  Ambition %d\n" % [int(p.courage), int(p.loyalty), int(p.ambition)]
-	t += "  Solo proficiency %d   Fatigue %d%%   Fights %d\n" % [int(p.proficiency), int(p.fatigue), p.fights]
-	t += "  Feels: %s toward partner (bond %d)\n" % [p.mood(), int(p.bond)]
-	if p.last_memory_text() != "":
-		t += "  Remembers: %s\n" % p.last_memory_text()
-	t += "  Traits: " + traits_text
-	_label(t)
-	if p.pending_picks > 0:
-		_button("Choose trait: %s (%d)" % [p.name, p.pending_picks], _start_pick.bind(p))
-
-func _start_pick(p: Pilot) -> void:
-	pick_target = p
-	view = "pick"
-	_refresh()
-
-func _build_pick() -> void:
-	var p := pick_target
-	if p == null or p.pending_picks <= 0:
-		view = "pilots"
-		_build_pilots()
-		return
-
-	# Find the partner so we can tell the player what a shared trait would do
-	var partner: Pilot = null
-	for j in GameState.jaegers:
-		if j.pilots.has(p):
-			for q in j.pilots:
-				if q != p:
-					partner = q
-
-	_label("Choose a trait for %s" % p.name)
-	for id in Pilot.TRAITS:
-		if p.traits.has(id):
-			continue
-		var note := "Only you: half strength until your partner has it too."
-		if partner != null and partner.traits.has(id):
-			note = "Your partner has it: full strength if drift is %d+." % int(Jaeger.DRIFT_FULL)
-		_label("%s\n%s\n%s" % [Pilot.TRAITS[id].name, Pilot.describe(id), note])
-		_button("Take " + Pilot.TRAITS[id].name, _take_trait.bind(p, id))
-	_button("Cancel", _set_view.bind("pilots"))
-
-func _take_trait(p: Pilot, id: String) -> void:
-	view = "pilots"
-	pick_target = null
-	GameState.pick_trait(p, id)
-	_refresh()	
 func _save_game() -> void:
 	if SaveGame.save():
 		GameState._log("Game saved.")
