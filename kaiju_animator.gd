@@ -13,9 +13,10 @@ extends Node
 ##   play_roar(time)           rear up, jaw wide, arms spread, tremble
 ##   play_stagger(time)        slump and wobble, arms limp
 ##   play_fall()               collapse; stays down (death)
-##   relax(time)               ease back to neutral
+##   relax(time) / play_idle() ease back to neutral
+##   play_get_up(time)         recover after a non-fatal play_fall() (knockdown)
 ##
-## kinds: "slam", "sweep", "charge", "spit", "bite", "grab", "pin"; anything else gets a
+## kinds: "slam", "sweep", "charge", "spit", "bite", "grab", "pin", "drag", "shove", "maul"; anything else gets a
 ## generic lunge. Only pivots move here; the kaiju_1 mesh/tail tweens stay on top as-is.
 
 # Per body plan feel. turn = visual turn rate in deg/s (fast types also get a burst rate).
@@ -159,6 +160,17 @@ func relax(time := 0.3) -> void:
 	if not fallen:
 		_play([[{}, time]])
 
+## Alias used by kaiju_grapple.gd when a grapple ends.
+func play_idle(time := 0.4) -> void:
+	relax(time)
+
+## Get up after play_fall() (knockdowns, not death).
+func play_get_up(time := 1.0) -> void:
+	fallen = false
+	var p := {"lift": Vector3(0, -0.8, 0), "torso": Vector3(30, 0, 0), "head": Vector3(-10, 0, 0)}
+	_legs_crouch(p, 1.0)
+	_play([[p, time * 0.6], [{}, time * 0.4]])
+
 # ---------------- Poses ----------------
 func _windup_pose(kind: String) -> Dictionary:
 	var p := {}
@@ -187,10 +199,21 @@ func _windup_pose(kind: String) -> Dictionary:
 			p = {"torso": Vector3(8, 0, 0), "neck": Vector3(16, 0, 0), "head": Vector3(22, 0, 0),
 				"jaw": Vector3(-60, 0, 0)}
 			_sym(p, "shoulder", Vector3(40, 0, 30))
-		"grab":
+		"grab", "drag":
 			p = {"torso": Vector3(4, 0, 0), "head": Vector3(6, 0, 0), "jaw": Vector3(-30, 0, 0)}
 			_sym(p, "shoulder", Vector3(70, 0, 50))
 			_sym(p, "elbow", Vector3(20, 0, 0))
+		"maul":
+			p = {"lift": Vector3(0, 0.4, 0), "torso": Vector3(14, 0, 0), "neck": Vector3(12, 0, 0),
+				"head": Vector3(16, 0, 0), "jaw": Vector3(-55, 0, 0)}
+			_sym(p, "shoulder", Vector3(130, 0, 30))
+			_sym(p, "elbow", Vector3(50, 0, 0))
+		"shove":
+			p = {"lift": Vector3(0, -0.5, 0), "torso": Vector3(-6, 0, 0), "head": Vector3(-10, 0, 0),
+				"jaw": Vector3(-20, 0, 0)}
+			_sym(p, "shoulder", Vector3(20, 0, 10))
+			_sym(p, "elbow", Vector3(70, 0, 0))
+			_legs_crouch(p, 0.6)
 		_:
 			p = {"lift": Vector3(0, -0.5, 0), "torso": Vector3(8, 0, 0), "jaw": Vector3(-30, 0, 0)}
 			_legs_crouch(p, 0.5)
@@ -225,6 +248,23 @@ func _strike_pose(kind: String) -> Dictionary:
 			p = {"torso": Vector3(-10, 0, 0), "head": Vector3(-6, 0, 0), "jaw": Vector3(-20, 0, 0)}
 			_sym(p, "shoulder", Vector3(75, 0, -18))
 			_sym(p, "elbow", Vector3(55, 0, 0))
+		"drag":
+			p = {"lift": Vector3(0, -0.4, 0), "torso": Vector3(12, 0, 0), "head": Vector3(-8, 0, 0),
+				"jaw": Vector3(-25, 0, 0)}
+			_sym(p, "shoulder", Vector3(30, 0, -10))
+			_sym(p, "elbow", Vector3(80, 0, 0))
+			_legs_crouch(p, 0.7)
+		"maul":
+			p = {"lift": Vector3(0, -0.9, 0), "torso": Vector3(-20, 0, 0), "neck": Vector3(-16, 0, 0),
+				"head": Vector3(-12, 0, 0), "jaw": Vector3(0, 0, 0)}
+			_sym(p, "shoulder", Vector3(60, 0, -10))
+			_sym(p, "elbow", Vector3(40, 0, 0))
+			_legs_crouch(p, 0.5)
+		"shove":
+			p = {"lift": Vector3(0, -0.3, 0), "torso": Vector3(-16, 0, 0), "head": Vector3(-8, 0, 0),
+				"jaw": Vector3(-25, 0, 0)}
+			_sym(p, "shoulder", Vector3(85, 0, 5))
+			_sym(p, "elbow", Vector3(-5, 0, 0))
 		_:
 			p = {"lift": Vector3(0, -0.6, 0), "torso": Vector3(-14, 0, 0), "head": Vector3(-12, 0, 0), "jaw": Vector3(-30, 0, 0)}
 	return p
