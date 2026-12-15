@@ -175,6 +175,7 @@ func _ready() -> void:
 	melee = JaegerMelee.new()
 	add_child(melee)
 	melee.setup(self, jg)
+	CombatWeather.on_lightning(_on_lightning)
 	apply_loadout()
 
 	health_changed.emit(health, max_health)
@@ -300,6 +301,16 @@ func call_navy() -> void:
 	var bm := get_tree().get_first_node_in_group("boat_manager")
 	if bm != null:
 		bm.call_navy()
+
+## Near strikes cost footing and fuzz the sensors (Weather sets the static); controls are never touched
+func _on_lightning(pos: Vector3, radius: float, _damage: float) -> void:
+	if dead or crew_lost or Game.intro:
+		return
+	dyn.on_lightning(pos, radius)
+	var d := Vector2(global_position.x - pos.x, global_position.z - pos.z).length()
+	if d <= radius * 3.0:
+		_flicker_light()
+		crew.chatter.emit("SENSORS", "Lightning strike! Sensor static.", Color(0.75, 0.85, 1.0))
 
 func _physics_process(delta: float) -> void:
 	if Game.intro:
@@ -632,6 +643,8 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 	apply_loadout()
 
 func targeting_online() -> bool:
+	if CombatWeather.sensors_jammed():
+		return false
 	return part("head") > HEAD_BLIND or trait_bonus("sensor_link") > 0.0
 
 # The cockpit is in the head. Ordinary damage never kills a pilot: only a heavy hit on a breached

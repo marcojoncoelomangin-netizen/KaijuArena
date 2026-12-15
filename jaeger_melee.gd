@@ -173,7 +173,7 @@ func _land_heavy() -> void:
 	if not _in_reach(k, HEAVY_REACH) or randf() < p.miss_chance():
 		recover = HEAVY_MISS_RECOVER
 		p.dyn.lose_balance(25.0 + 15.0 * mom)
-		p.dyn.hvel += -p.global_transform.basis.z * 3.0           # the swing carries you forward
+		p.dyn.hvel += -p.global_transform.basis.z * 3.0 + CombatWeather.wind() * 0.15   # the swing carries you
 		ImpactFx.water_burst(p.global_position - p.global_transform.basis.z * 9.0, 0.8)
 		p.crew.chatter.emit("COMBAT", "Heavy swing missed: recovering", Color(1.0, 0.7, 0.3))
 		return
@@ -243,7 +243,7 @@ func _tick_charge(delta: float) -> void:
 	if not p.dyn.can_control():
 		_end_charge()
 		return
-	p.dyn.hvel = fwd * charge_speed
+	p.dyn.hvel = fwd * charge_speed + CombatWeather.wind() * 0.12      # crosswind nudges the charge
 	var k := _kaiju()
 	if not charge_hit and _in_reach(k, 4.0, 0.3):
 		charge_hit = true

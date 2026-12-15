@@ -55,6 +55,7 @@ var down_roll := 0.0
 var held := false                 # set by grapples: no locomotion
 var chatter_cd := 0.0
 var last_hit_from := Vector3.ZERO
+var gust_cd := 8.0
 
 func setup(player: CharacterBody3D, jg) -> void:
 	p = player
@@ -184,6 +185,40 @@ func lose_balance(amount: float, _cause := "") -> void:
 func gain_balance(amount: float) -> void:
 	stability = minf(stability + amount, 100.0)
 
+## Balance hit that can never knock the Jaeger down or stagger it (weather)
+func sway(amount: float) -> void:
+	if amount <= 0.0 or down > 0.0:
+		return
+	stability = maxf(stability - amount, minf(stability, 5.0))
+
+# ---------- Weather ----------
+func _tick_weather(delta: float) -> void:
+	if held or Game.intro:
+		return
+	var k := 0.35 if bracing else 1.0
+	sway(CombatWeather.ambient_balance_loss(p.global_position) * k * delta / sqrt(maxf(mass, 0.3)))
+	# Strong gusts now and then: a visible shove the pilot can brace against
+	var wind := CombatWeather.wind()
+	var w := wind.length()
+	gust_cd -= delta
+	if w >= CombatWeather.GUST_MIN_WIND and gust_cd <= 0.0:
+		gust_cd = randf_range(6.0, 12.0)
+		var push := w / 60.0 * k / maxf(mass, 0.3)
+		knock += wind.normalized() * clampf(push * 7.0, 0.5, 4.0)
+		sway(push * 32.0)
+		kick(0.0, -(p.global_transform.basis.inverse() * wind.normalized()).x * 0.05)
+		if push > 0.2 and chatter_cd <= 0.0:
+			chatter_cd = 6.0
+			p.crew.chatter.emit("WEATHER", "Gust! Brace (SHIFT) to hold your footing.", Color(0.7, 0.85, 1.0))
+
+func on_lightning(pos: Vector3, radius: float) -> void:
+	var d := Vector2(p.global_position.x - pos.x, p.global_position.z - pos.z).length()
+	if d > radius * 3.0:
+		return
+	var f := 1.0 - d / (radius * 3.0)
+	sway(CombatWeather.LIGHTNING_BALANCE * f * (0.5 if bracing else 1.0))
+	kick(-0.08 * f, randf_range(-0.06, 0.06) * f)
+
 func _tick_balance(delta: float) -> void:
 	if down <= 0.0:
 		var spd := Vector2(hvel.x, hvel.z).length() / maxf(max_speed(), 0.1)
@@ -196,7 +231,9 @@ func _tick_balance(delta: float) -> void:
 			rate *= 0.2
 		if stagger > 0.0:
 			rate = 0.0
+		rate *= lerpf(1.0, CombatWeather.footing(p.global_position), 0.5)
 		stability = minf(stability + rate * delta, 100.0 * lerpf(0.75, 1.0, legs))
+		_tick_weather(delta)
 	var nb: int = Bal.DOWN if down > 0.0 else (Bal.STABLE if stability >= UNSTEADY_AT \
 		else (Bal.UNSTEADY if stability >= OFF_AT else Bal.OFF_BALANCE))
 	if nb != bal:
@@ -228,7 +265,8 @@ func take_impact(force: float, from: Vector3, kind: String, can_knockdown := tru
 	var exposure := 1.0 if facing > 0.5 else (1.35 if facing > -0.5 else 1.75)
 	var legs: float = lerpf(0.6, 1.0, p.legs_factor())
 	var steadiness := lerpf(0.55, 1.0, stability / 100.0)
-	var resist := mass * brace_mult * legs * steadiness * lerpf(0.75, 1.0, p.part("torso"))
+	var resist := mass * brace_mult * legs * steadiness * lerpf(0.75, 1.0, p.part("torso")) \
+		* lerpf(1.0, CombatWeather.footing(p.global_position), 0.7)
 	var r := force * exposure / maxf(resist, 0.05)
 
 	# Shove scales with the ratio; imposed velocity interrupts your own movement
