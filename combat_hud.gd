@@ -13,9 +13,16 @@ var fill := StyleBoxFlat.new()
 var prompt: Label
 var meter: ProgressBar
 var meter_fill := StyleBoxFlat.new()
+var static_rect: ColorRect
 
 func setup(p: Node, back: StyleBox) -> void:
 	player = p
+	# Lightning static: a faint flickering grey wash, drawn under the HUD text
+	static_rect = ColorRect.new()
+	static_rect.color = Color(0.75, 0.8, 0.9, 0.0)
+	static_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_parent().add_child.call_deferred(static_rect)
+	static_rect.set_anchors_and_offsets_preset.call_deferred(Control.PRESET_FULL_RECT)
 	add_theme_constant_override("margin_bottom", 34)
 	var box := VBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_END
@@ -74,6 +81,10 @@ func _process(_delta: float) -> void:
 			col = Color(1.0, 0.25, 0.2) if fmod(Time.get_ticks_msec() * 0.0033, 2.0) < 1.0 else col
 	if player.brownout > 0.0:
 		t += "  |  POWER LOW"
+	var stat := Weather.sensor_interference()
+	if stat > 0.05:
+		t += "  |  SENSOR STATIC"
+	static_rect.color.a = stat * randf_range(0.08, 0.22)
 	state_label.text = t
 	state_label.add_theme_color_override("font_color", col)
 	fill.bg_color = col

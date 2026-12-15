@@ -519,7 +519,7 @@ func _update_target(delta: float) -> void:
 
 func _nearest_boat() -> Node3D:
 	var best: Node3D = null
-	var best_d := boat_notice_range
+	var best_d := boat_notice_range * lerpf(0.6, 1.0, Weather.visibility_mult())   # fog hides boats from it too
 	for b in get_tree().get_nodes_in_group("boats"):
 		if not _valid(b) or b.kind == "navy":
 			continue
@@ -854,6 +854,7 @@ func _update_projectiles(delta: float) -> void:
 	for p in projectiles.duplicate():
 		var node: Node3D = p["node"]
 		p["life"] -= delta
+		p["vel"] += CombatWeather.drift(delta, 0.4)        # slow spit drifts on the wind
 		node.global_position += p["vel"] * delta
 		var hit := false
 		for v in _victims():
@@ -884,10 +885,13 @@ func _tick_crits(delta: float) -> void:
 			n.queue_free()
 			crits.erase(c)
 
-# A badly damaged Jaeger head can't find or target weak points
+# A badly damaged Jaeger head, sensor static or poor visibility at range hides the weak points
 func _targeting_online() -> bool:
-	return real_player == null or not real_player.has_method("targeting_online") \
-		or real_player.targeting_online()
+	if real_player == null or not real_player.has_method("targeting_online"):
+		return true
+	if not real_player.targeting_online():
+		return false
+	return global_position.distance_to(real_player.global_position) <= CombatWeather.crit_spot_range()
 
 func _spawn_crit(life: float, force := "") -> void:
 	if crits.size() >= MAX_CRITS or dead or escaping:

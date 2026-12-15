@@ -108,11 +108,16 @@ func _fire(k: Node3D) -> void:
 	shell.material_override = m
 	get_tree().current_scene.add_child(shell)
 	shell.global_position = global_position + Vector3(0, 3, 0)
-	var dest := k.global_position + Vector3(randf_range(-2, 2), 5.0, randf_range(-2, 2))
+	# Fire is directed by spotter helicopters: bad flying weather means wider, weaker shelling
+	var air := Weather.air_support_mult()
+	var scatter := 2.0 + (1.0 - air) * 7.0
+	var dest := k.global_position + Vector3(randf_range(-scatter, scatter), 5.0, randf_range(-scatter, scatter))
+	var shell_dmg := SHELL_DAMAGE * lerpf(0.6, 1.0, air)
 	var tw := shell.create_tween()
 	tw.tween_property(shell, "global_position", dest, 0.4)
 	tw.tween_callback(func():
-		if is_instance_valid(k) and k.has_method("take_damage"):
-			k.take_damage(SHELL_DAMAGE, false, "naval", dest)
+		if is_instance_valid(k) and k.has_method("take_damage") \
+				and Vector2(dest.x - k.global_position.x, dest.z - k.global_position.z).length() < 3.4 * k.mesh.scale.y + 1.5:
+			k.take_damage(shell_dmg, false, "naval", dest)
 		Fx.splash(dest, 0.6)
 		shell.queue_free())
