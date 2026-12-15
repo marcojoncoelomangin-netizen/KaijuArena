@@ -90,6 +90,7 @@ var fights := 0                  # combat experience
 var bond := 50.0                 # how they feel about their current partner
 var memories: Array[Dictionary] = []
 var ejected := false             # transient: set during a fight, cleared afterwards
+var kia := false                 # transient: killed in the cockpit this fight
 
 func _init(n := "") -> void:
 	name = n if n != "" else "%s %s" % [FIRST_NAMES.pick_random(), LAST_NAMES.pick_random()]
@@ -143,6 +144,7 @@ func memory_text(m: Dictionary) -> String:
 		"stood_by":  return "%s refused to eject and stayed" % m.about
 		"reckless":  return "%s refused to eject, chasing glory" % m.about
 		"overruled": return "%s forced them out and denied the kill" % m.about
+		"lost_partner": return "watched %s die beside them in the cockpit" % m.about
 	return ""
 
 func last_memory_text() -> String:

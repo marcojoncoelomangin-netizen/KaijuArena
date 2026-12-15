@@ -792,13 +792,20 @@ func _tick_crits(delta: float) -> void:
 		crit_timer = randf_range(7.0, 11.0)
 		_spawn_crit(CRIT_LIFE)
 	var pulse := 1.0 + 0.25 * sin(Time.get_ticks_msec() * 0.012)
+	var tracked := _targeting_online()
 	for c in crits.duplicate():
 		c.life -= delta
 		var n: Node3D = c.node
 		n.scale = Vector3.ONE * pulse
+		n.visible = tracked
 		if c.life <= 0.0:
 			n.queue_free()
 			crits.erase(c)
+
+# A badly damaged Jaeger head can't find or target weak points
+func _targeting_online() -> bool:
+	return real_player == null or not real_player.has_method("targeting_online") \
+		or real_player.targeting_online()
 
 func _spawn_crit(life: float, force := "") -> void:
 	if crits.size() >= MAX_CRITS or dead or escaping:
@@ -825,12 +832,13 @@ func _spawn_crit(life: float, force := "") -> void:
 	m.albedo_color = Color(1.0, 0.9, 0.2) if ctype == "stun" else Color(1.0, 0.12, 0.08)
 	node.material_override = m
 	node.position = CRIT_SPOTS[spot]
+	node.visible = _targeting_online()
 	mesh.add_child(node)
 	crits.append({"node": node, "ctype": ctype, "life": life, "spot": spot})
 
 # hit_pos = where a projectile landed. Melee passes nothing and uses the Jaeger's aim line.
 func _crit_hit(hit_pos: Vector3) -> Dictionary:
-	if crits.is_empty():
+	if crits.is_empty() or not _targeting_online():
 		return {}
 	var rad: float = CRIT_RADIUS * mesh.scale.y
 	var origin: Vector3 = real_player.head.global_position

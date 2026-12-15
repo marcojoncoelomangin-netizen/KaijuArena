@@ -176,6 +176,7 @@ func _process(delta: float) -> void:
 		_finish()
 		return
 	t += delta
+	Game.intro_look = t >= BLACK
 	_drift_step()
 	_cine_step(delta)
 
@@ -319,6 +320,7 @@ func _finish() -> void:
 	if rig:
 		rig.queue_free()
 	Game.intro = false
+	Game.intro_look = false
 	player.add_trauma(0.6 if phase == "impact" else 0.8)
 	if phase != "impact":
 		Fx.splash(ground, 1.0)

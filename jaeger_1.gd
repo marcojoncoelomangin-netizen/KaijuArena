@@ -25,6 +25,9 @@ const OVERLOAD_WARNINGS := [
 
 # ---------- Component damage tuning ----------
 const COMPONENT_DAMAGE := 1.5        # component points lost per point of hull damage
+const HEAD_BLIND := 0.35             # head condition at or below this: weak points can't be tracked
+const HEAD_DEATH_RISK := 0.35        # pilot death chance per full-strength head hit on a wrecked head
+const CREW_LOST_HOLD := 6.0          # seconds the silent Jaeger stands before the fight ends
 const DEFAULT_ZONES := {"head": 1.0, "torso": 1.0, "arm_l": 1.0, "arm_r": 1.0, "leg_l": 1.0, "leg_r": 1.0}
 const HIT_ZONES := {
 	"slam":   {"head": 0.25, "torso": 0.30, "arm_l": 0.20, "arm_r": 0.20, "leg_l": 0.025, "leg_r": 0.025},
@@ -108,6 +111,7 @@ var parts := {"head": 100.0, "torso": 100.0, "arm_l": 100.0, "arm_r": 100.0,
 var overload_active := false
 var overload_used := false
 var exploded := false
+var crew_lost := false               # every pilot dead or gone: nothing aboard can fly it
 var instability := 0.0
 var overload_damage := 0.0          # component points burned out by the overload
 var overload_armed_until := 0
@@ -240,7 +244,15 @@ func apply_loadout() -> void:
 	_emit_stamina(true)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if dead or Game.intro: 
+	if dead or crew_lost:
+		return
+	# Looking around is allowed once the drift starts, before the drop has finished
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+			and (not Game.intro or Game.intro_look):
+		rotate_y(-event.relative.x * mouse_sensitivity)
+		head.rotate_x(-event.relative.y * mouse_sensitivity)
+		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-50), deg_to_rad(50))
+	if Game.intro:
 		return
 	if event.is_action_pressed("eject_left"):
 		crew.order_eject("left")
@@ -252,10 +264,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		gear.use_special()
 	elif event.is_action_pressed("navy"):
 		call_navy()
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		head.rotate_x(-event.relative.y * mouse_sensitivity)
-		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-50), deg_to_rad(50))
 
 func call_navy() -> void:
 	var bm := get_tree().get_first_node_in_group("boat_manager")
@@ -265,6 +273,10 @@ func call_navy() -> void:
 func _physics_process(delta: float) -> void:
 	if Game.intro:
 		_move(delta)         # still lets gravity settle you onto the seabed
+		return
+	if crew_lost:
+		_move(delta)         # no input reaches the frame; it just stands where it is
+		_update_camera(delta)
 		return
 	if not dead:
 		stun_timer = maxf(stun_timer - delta, 0.0)
@@ -283,7 +295,7 @@ func _physics_process(delta: float) -> void:
 # ---------- Movement ----------
 func _move(delta: float) -> void:
 	var input_dir := Vector2.ZERO
-	if stun_timer <= 0.0 and not dead and not Game.intro:
+	if stun_timer <= 0.0 and not dead and not Game.intro and not crew_lost:
 		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	if gear.rooted():
@@ -518,8 +530,42 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 		overload_damage += before - after
 	if before > 0.0 and after <= 0.0:
 		crew.chatter.emit("DAMAGE", "%s DESTROYED" % Jaeger.PART_NAMES[id].to_upper(), Color(1.0, 0.3, 0.2))
+	if id == "head" and not burnout:
+		if before / 100.0 > HEAD_BLIND and after / 100.0 <= HEAD_BLIND:
+			crew.chatter.emit("TARGETING", "HEAD SENSORS FAILING: weak points can no longer be tracked",
+				Color(1.0, 0.5, 0.2))
+		_roll_pilot_death(after / 100.0, amount)
 	parts_changed.emit(parts)
 	apply_loadout()
+
+func targeting_online() -> bool:
+	return part("head") > HEAD_BLIND
+
+# The cockpit is in the head: the more wrecked it is, the likelier a hit kills someone inside
+func _roll_pilot_death(head_left: float, part_amount: float) -> void:
+	if dead or crew_lost or part_amount <= 0.0:
+		return
+	var wreck := 1.0 - head_left
+	var chance := HEAD_DEATH_RISK * wreck * wreck * clampf(part_amount / 25.0, 0.0, 1.5)
+	if randf() >= chance:
+		return
+	var seats: Array = crew.seated()
+	if not seats.is_empty():
+		crew.kill_pilot(seats.pick_random())
+
+func on_crew_lost() -> void:
+	crew_lost = true
+	_set_block(false)
+	gear._stop_all()
+	Game.start_ending()
+	crew.chatter.emit("SYSTEM", "NO PILOT RESPONSE. JAEGER UNRESPONSIVE.", Color(1.0, 0.25, 0.25))
+	if headlight:
+		create_tween().tween_property(headlight, "light_energy", 0.0, 1.5)
+	var tw := create_tween()
+	tw.tween_property(head, "rotation:x", deg_to_rad(-25), 2.5).set_trans(Tween.TRANS_SINE)  # head sags
+	await get_tree().create_timer(CREW_LOST_HOLD, true, false, true).timeout
+	if not dead and not Game.get_tree().paused:
+		Game.end_fight(false, "crew_lost")
 
 func _flicker_light() -> void:
 	if headlight == null:

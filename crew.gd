@@ -73,6 +73,13 @@ const LINES := {
 		"pragmatic": ["Overriding safeties. Make it count."],
 		"default": ["Overload engaged!"]},
 	"blast": {"default": ["Reactor's going! Eject, eject!"]},
+	"partner_down": {
+		"loyal": ["No... no, no! Stay with me! ...I've got her. For you."],
+		"fearful": ["They're not answering! I can't do this alone!"],
+		"heroic": ["You'll be avenged. I swear it."],
+		"ambitious": ["...Then I finish it alone."],
+		"pragmatic": ["Partner's gone. Taking full neural load."],
+		"default": ["They're gone... I have the controls."]},
 }
 var ejection_ok := true
 var player
@@ -95,6 +102,11 @@ var eject_timer := 0.0
 var eject_cause := ""
 var pending_hurt := 9.0
 var lock_timer := 0.0
+
+# Pilot deaths. A dead pilot leaves their seat like an ejection (ejected_idx);
+# losing the last pilot leaves the Jaeger without anyone to fly it.
+var killed: Array = [false, false]
+var crew_lost := false
 
 # Solo state
 var strain := 0.0
@@ -204,7 +216,7 @@ func want_score(i: int) -> float:
 
 # ---------- Main loop ----------
 func _physics_process(delta: float) -> void:
-	if player == null or player.dead or Game.ending or Game.intro:
+	if player == null or player.dead or Game.ending or Game.intro or crew_lost:
 		return
 	clock += delta
 	for i in 2:
@@ -425,7 +437,7 @@ func finish_fight(won: bool) -> void:
 		p.fights += 1
 		p.fatigue = minf(p.fatigue + 12.0, 100.0)
 	var sp := solo_pilot()
-	if sp != null:
+	if sp != null and not sp.kia:
 		sp.fatigue = minf(sp.fatigue + peak_strain * 0.3, 100.0)
 		sp.proficiency = minf(sp.proficiency + (6.0 if won else 3.0), 100.0)
 		if won:
@@ -492,3 +504,47 @@ func eject_both() -> void:
 	_spawn_pod(0)
 	_spawn_pod(1)
 	story.append("The reactor went critical. Both pilots were auto-ejected and survived.")
+
+# ---------- Pilot death ----------
+# Seats still occupied by a living pilot (an ejecting pilot is still aboard)
+func seated() -> Array:
+	var out := []
+	if both_ejected or crew_lost:
+		return out
+	for i in 2:
+		if i != ejected_idx and not killed[i]:
+			out.append(i)
+	return out
+
+func kill_pilot(i: int) -> void:
+	if killed[i] or crew_lost or not seated().has(i):
+		return
+	killed[i] = true
+	var p := pilots[i]
+	p.kia = true
+	var r := 1 - i
+	chatter.emit("MEDICAL", "%s: NO VITALS" % p.name.to_upper(), Color(1.0, 0.2, 0.2))
+	player.add_trauma(0.8)
+
+	# Any ejection in progress is aborted: someone has to stay and fly
+	if ejecting_idx != -1:
+		ejecting_idx = -1
+		eject_timer = 0.0
+
+	if ejected_idx == -1:
+		# Like an ejection: the survivor carries the full neural load from now on
+		used = true
+		ejected_idx = i
+		lock_timer = SIDE_LOCK_TIME
+		var q := pilots[r]
+		q.remember("lost_partner", p.name, 0.0)
+		_drift(-6.0)
+		story.append("%s was killed in the cockpit. %s fought on alone." % [p.name, q.name])
+		_after(1.6, func():
+			if not crew_lost:
+				_say(r, _line("partner_down", q)))
+		player.apply_loadout()
+	else:
+		crew_lost = true
+		story.append("%s was killed in the cockpit. With no one left at the controls, the Jaeger went silent." % p.name)
+		player.on_crew_lost()

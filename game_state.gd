@@ -152,6 +152,7 @@ func finish_arena(won: bool, hull_left: float, outcome := "") -> void:
 		pl.crew.finish_fight(won)
 		for line in pl.crew.story:
 			_log(line)
+		_bury_kia(j)
 		j.parts = pl.parts.duplicate()
 		j.burnout += pl.overload_damage
 
@@ -173,7 +174,31 @@ func finish_arena(won: bool, hull_left: float, outcome := "") -> void:
 		_finish_scav(j, won, hull_left)
 	else:
 		resolve_fight(j, won, hull_left, outcome)
+	if j.status != Jaeger.Status.DESTROYED and j.pilots.size() < 2:
+		_refill_crew(j)
 	meltdown_kill = false
+
+# Pilots killed in the cockpit are gone whatever happens to the Jaeger
+func _bury_kia(j: Jaeger) -> void:
+	for p in j.pilots.duplicate():
+		if p.kia:
+			j.pilots.erase(p)
+			confidence = maxf(confidence - 5.0, 0.0)
+			_log("%s was killed in the cockpit of %s. Confidence -5." % [p.name, j.name])
+
+# A surviving Jaeger short of pilots takes a reserve pilot, or a rookie if the pool is empty
+func _refill_crew(j: Jaeger) -> void:
+	while j.pilots.size() < 2:
+		var p: Pilot
+		if not reserve_pilots.is_empty():
+			p = reserve_pilots.pop_front()
+		else:
+			p = Pilot.new()
+		p.bond = 50.0
+		p.ejected = false
+		j.pilots.append(p)
+		_log("%s is assigned to %s as a replacement pilot." % [p.name, j.name])
+	j.drift = minf(j.drift, randf_range(40.0, 65.0))     # a new pairing has to find its sync again
 	
 # ---------- New game ----------
 func new_game() -> void:
@@ -329,6 +354,8 @@ func resolve_fight(j: Jaeger, won: bool, hull_left: float, outcome := "") -> voi
 		alert.assigned = null
 		if outcome == "escaped":
 			_log("The kaiju at %s escaped into the ocean before %s could finish it." % [alert.city_name, j.name])
+		elif outcome == "crew_lost":
+			_log("%s went silent at %s with no pilot left alive. The kaiju is still loose." % [j.name, alert.city_name])
 		else:
 			_log("%s failed to stop the kaiju at %s!" % [j.name, alert.city_name])
 

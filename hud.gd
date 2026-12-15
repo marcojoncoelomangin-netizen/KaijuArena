@@ -415,7 +415,7 @@ func _process(delta: float) -> void:
 			var p: Pilot = crew.pilots[i]
 			var side := "L" if i == 0 else "R"
 			var l := crew_labels[i]
-			var seat_empty := crew.both_ejected or crew.ejected_idx == i
+			var seat_empty: bool = crew.both_ejected or crew.ejected_idx == i or crew.killed[i] or crew.crew_lost
 
 			if crew.ejecting_idx == i and not crew.both_ejected:
 				l.text = "%s  %s  EJECTING %.1fs" % [side, p.name, crew.eject_timer]
@@ -424,7 +424,11 @@ func _process(delta: float) -> void:
 				var progress := 1.0 - crew.eject_timer / Crew.EJECT_TIME
 				black_a[i] = randf_range(0.0, 0.5) * (0.3 + progress)
 			elif seat_empty:
-				if crew.both_ejected:
+				if crew.killed[i]:
+					l.text = "%s  %s  -- KIA --" % [side, p.name]
+				elif crew.crew_lost:
+					l.text = "%s  -- NO PILOT --" % side
+				elif crew.both_ejected:
 					l.text = "%s  -- EJECTED --" % side
 				elif crew.lock_timer > 0.0:
 					l.text = "%s  -- SEAT EMPTY --  side offline %.1fs" % [side, crew.lock_timer]

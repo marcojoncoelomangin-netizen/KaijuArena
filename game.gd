@@ -8,6 +8,7 @@ var in_fight := false
 var ending := false          # true during death sequences and end screens (no pausing)
 var overlay: CanvasLayer
 var intro := false
+var intro_look := false      # mouse look is allowed during the drop once the drift starts
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # keep working while the game is paused
@@ -27,6 +28,7 @@ func reset() -> void:
 	in_fight = false
 	ending = false
 	intro = false
+	intro_look = false
 
 func begin_fight() -> void:
 	reset()
@@ -67,18 +69,23 @@ func end_fight(won: bool, outcome := "") -> void:
 	var scorched: bool = p != null and p.overload_used and not p.exploded
 	var escaped := outcome == "escaped"
 	var melted := outcome == "meltdown"
+	var silent := outcome == "crew_lost"
 
 	if GameState.arena_active:
 		var scav: bool = GameState.arena_scav
-		var hull: float = p.health if ((won or scav or escaped) and p) else 0.0
+		# A silent Jaeger isn't destroyed: recovery crews tow it home with whatever hull it has
+		var hull: float = p.health if ((won or scav or escaped or silent) and p) else 0.0
 		GameState.finish_arena(won, hull, outcome)
-		if scav:
+		if scav and not silent:
 			if won:
 				_open_overlay("SALVAGE COMPLETE", "The crew is hauling the samples aboard.",
 					[["Return to Command", to_command]])
 			else:
 				_open_overlay("SALVAGE FAILED", "The samples were lost.",
 					[["Return to Command", to_command]])
+		elif silent:
+			_open_overlay("CREW LOST", "No pilot is left alive at the controls. Recovery teams are towing the Jaeger home.",
+				[["Return to Command", to_command]])
 		elif melted:
 			_open_overlay("REACTOR MELTDOWN", "The Jaeger is lost. Both pilots died in the meltdown.",
 				[["Return to Command", to_command]])
@@ -97,6 +104,9 @@ func end_fight(won: bool, outcome := "") -> void:
 	if melted:
 		_open_overlay("REACTOR MELTDOWN", "The Jaeger is lost, and so are both pilots.",
 			[["Fight Again", restart], ["Main Menu", to_menu]])
+	elif silent:
+		_open_overlay("CREW LOST", "No pilot is left alive at the controls.",
+			[["Try Again", restart], ["Main Menu", to_menu]])
 	elif escaped:
 		_open_overlay("KAIJU ESCAPED", "It dove into the ocean. Fight again?",
 			[["Fight Again", restart], ["Main Menu", to_menu]])
