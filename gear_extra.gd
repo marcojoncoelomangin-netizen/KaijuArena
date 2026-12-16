@@ -292,23 +292,28 @@ func _dress_weapon(parent: Node3D, id: String, size: Vector3) -> void:
 		"chainfist":
 			for i in range(4):
 				var z := -length * 0.18 - i * 0.34
-				_detail_box(parent, Vector3(0, height * 0.1, z), Vector3(width * 0.82, 0.18, 0.13), Color(0.72, 0.47, 0.16))
+				_detail_box(parent, Vector3(0, height * 0.1, z), Vector3(width * 0.88, 0.36, 0.24), Color(0.72, 0.47, 0.16))
 				_rivet(parent, Vector3(-width * 0.43, height * 0.1, z), 0.1)
 				_rivet(parent, Vector3(width * 0.43, height * 0.1, z), 0.1)
+			for x in [-width * 0.46, width * 0.46]:
+				_detail_cylinder(parent, Vector3(x, 0, length * 0.25), 0.31, 0.31, 0.48, Color(0.12, 0.14, 0.14))
 		"arcwhip":
-			_detail_box(parent, Vector3(-width * 0.8, 0, -length * 0.1), Vector3(0.55, 0.75, 1.1), Color(0.38, 0.32, 0.23))
-			_detail_cylinder(parent, Vector3(0, 0.5, -length * 0.15), 0.44, 0.44, 0.5, Color(0.62, 0.48, 0.24))
-			_detail_cylinder(parent, Vector3(0, 0.5, -length * 0.15), 0.27, 0.27, 0.58, Color(0.1, 0.12, 0.12))
-			for z in [-length * 0.55, -length * 0.7, -length * 0.85]:
-				_detail_box(parent, Vector3(0, 0.46, z), Vector3(width * 0.9, 0.12, 0.14), Color(0.7, 0.52, 0.23))
+			_detail_box(parent, Vector3(-width * 0.72, 0, -length * 0.08), Vector3(0.64, 0.9, 1.35), Color(0.38, 0.32, 0.23))
+			_detail_cylinder(parent, Vector3(0, 0.5, -length * 0.12), 0.52, 0.52, 0.62, Color(0.62, 0.48, 0.24))
+			_detail_cylinder(parent, Vector3(0, 0.5, -length * 0.12), 0.3, 0.3, 0.7, Color(0.1, 0.12, 0.12))
+			for z in [-length * 0.42, -length * 0.56, -length * 0.7, -length * 0.84]:
+				_detail_box(parent, Vector3(0, 0.48, z), Vector3(width * 1.05, 0.18, 0.18), Color(0.7, 0.52, 0.23))
+				_rivet(parent, Vector3(width * 0.52, 0.48, z), 0.08)
 		"rocketfist":
 			for x in [-width * 0.32, width * 0.32]:
-				_detail_cylinder(parent, Vector3(x, -height * 0.16, length * 0.5), 0.24, 0.38, 1.0, Color(0.1, 0.12, 0.12))
-				_detail_box(parent, Vector3(x * 1.6, 0, length * 0.2), Vector3(0.24, height * 0.8, 1.0), Color(0.76, 0.4, 0.13))
+				_detail_cylinder(parent, Vector3(x, -height * 0.16, length * 0.64), 0.24, 0.38, 1.35, Color(0.1, 0.12, 0.12))
+				_detail_cylinder(parent, Vector3(x, -height * 0.16, length * 0.7), 0.16, 0.27, 0.22, Color(0.88, 0.45, 0.12))
+				_detail_box(parent, Vector3(x * 1.6, 0, length * 0.2), Vector3(0.3, height * 0.8, 1.0), Color(0.76, 0.4, 0.13))
 			_detail_box(parent, Vector3(0, height * 0.48, -length * 0.43), Vector3(width * 0.86, 0.16, 0.32), Color(0.88, 0.56, 0.17))
 		"harpoon":
-			_detail_cylinder(parent, Vector3(0, 0.18, -length * 0.62), 0.08, 0.58, 1.65, Color(0.7, 0.67, 0.55))
-			_detail_cylinder(parent, Vector3(0, 0.18, 0.5), 0.54, 0.54, 0.42, Color(0.15, 0.17, 0.16))
+			_detail_cylinder(parent, Vector3(0, 0.18, -length * 0.65), 0.04, 0.62, 1.9, Color(0.7, 0.67, 0.55))
+			_detail_cylinder(parent, Vector3(0, 0.18, 0.5), 0.62, 0.62, 0.55, Color(0.15, 0.17, 0.16))
+			_detail_box(parent, Vector3(0, 0.64, 0.1), Vector3(width * 1.3, 0.16, 1.5), Color(0.7, 0.4, 0.13))
 			for z in [-0.5, -1.2, -1.9, -2.6]:
 				_detail_box(parent, Vector3(0.46, 0.24, z), Vector3(0.18, 0.12, 0.42), Color(0.82, 0.52, 0.16))
 		"shield":
