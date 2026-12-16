@@ -46,6 +46,7 @@ var trauma := 0.0
 var drop_y := HANG_HEIGHT
 var done := false
 var drift_sfx: AudioStreamPlayer
+var drift_sfx_started := false
 
 const DRIFT_SFX := preload("res://audio/drift_intro.wav")
 const DRIFT_SFX_OFFSET := 0.5   # skips the near-silent lead-in so the lock-in hit lands as the bar fills
@@ -78,7 +79,6 @@ func _ready() -> void:
 	drift_sfx.stream = DRIFT_SFX
 	drift_sfx.volume_db = -4.0
 	add_child(drift_sfx)
-	drift_sfx.play(DRIFT_SFX_OFFSET)
 
 # ---------- UI ----------
 func _build_ui() -> void:
@@ -189,6 +189,10 @@ func _process(delta: float) -> void:
 		_finish()
 		return
 	t += delta
+	# Started here, not in _ready, so the scene-load hitch can't push the lock-in hit off the bar.
+	if not drift_sfx_started and t >= 0.1:
+		drift_sfx_started = true
+		drift_sfx.play(DRIFT_SFX_OFFSET + t)
 	Game.intro_look = t >= BLACK
 	_drift_step()
 	_cine_step(delta)
