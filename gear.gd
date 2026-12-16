@@ -90,7 +90,7 @@ func setup(p, jg: Jaeger) -> void:
 	match special_id:
 		"laser": _build_beam()
 		"dragon": _build_flames()
-		"warmachine": _add_box(Vector3(3.6, 2.2, -5.0), Vector3(1.3, 1.3, 5.0), Color(0.3, 0.3, 0.35))
+		"warmachine": _build_cannon_rig()
 
 # ---------- Stat modifiers used by apply_loadout() ----------
 func damage_taken_mult() -> float:
@@ -259,35 +259,50 @@ func _beam_damage() -> void:
 			return
 
 func _build_beam() -> void:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.6, 0.95, 1.0, 0.8)
+	var shell := _industrial_material(Color(0.15, 0.72, 0.88), 0.15, Color(0.1, 0.8, 1.0))
+	shell.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shell.albedo_color = Color(0.15, 0.72, 0.88, 0.34)
 
 	beam = MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.8
-	cyl.bottom_radius = 0.8
+	cyl.top_radius = 1.15
+	cyl.bottom_radius = 1.15
 	cyl.height = 62.0
-	cyl.radial_segments = 8
+	cyl.radial_segments = 12
 	beam.mesh = cyl
-	beam.material_override = m
+	beam.material_override = shell
 	beam.rotation_degrees = Vector3(90, 0, 0)
 	beam.position = Vector3(0, -1.4, -32)
 	beam.visible = false
 	player.camera.add_child(beam)
+	var core := MeshInstance3D.new()
+	var core_mesh := CylinderMesh.new()
+	core_mesh.top_radius = 0.46
+	core_mesh.bottom_radius = 0.46
+	core_mesh.height = 62.0
+	core_mesh.radial_segments = 8
+	core.mesh = core_mesh
+	core.material_override = _industrial_material(Color(0.75, 0.98, 1.0), 0.0, Color(0.55, 0.95, 1.0))
+	core.rotation_degrees = Vector3(90, 0, 0)
+	beam.add_child(core)
+	_add_box(Vector3(-0.8, -1.5, -5.0), Vector3(1.1, 1.0, 4.2), Color(0.12, 0.16, 0.19))
+	_add_box(Vector3(0.8, -1.5, -5.0), Vector3(1.1, 1.0, 4.2), Color(0.12, 0.16, 0.19))
+	_add_box(Vector3(-0.8, -0.88, -4.4), Vector3(1.12, 0.16, 2.2), Color(0.92, 0.55, 0.12))
+	_add_box(Vector3(0.8, -0.88, -4.4), Vector3(1.12, 0.16, 2.2), Color(0.92, 0.55, 0.12))
 
 	orb = MeshInstance3D.new()
 	var s := SphereMesh.new()
 	s.radius = 0.8
 	s.height = 1.6
-	s.radial_segments = 8
-	s.rings = 4
+	s.radial_segments = 12
+	s.rings = 6
 	orb.mesh = s
-	orb.material_override = m
+	orb.material_override = _industrial_material(Color(0.4, 0.92, 1.0), 0.0, Color(0.4, 0.85, 1.0))
 	orb.position = Vector3(0, -1.4, -4)
 	orb.visible = false
 	player.camera.add_child(orb)
+	for x in [-0.8, 0.8]:
+		_add_box(Vector3(x, -1.5, -3.0), Vector3(0.22, 0.22, 2.0), Color(0.25, 0.31, 0.34), Color(0.2, 0.8, 1.0))
 
 # --- Dragon's Breath ---
 func _start_flames() -> void:
@@ -325,22 +340,25 @@ func _build_flames() -> void:
 	for x in [-3.6, 3.6]:
 		var p := CPUParticles3D.new()
 		p.emitting = false
-		p.amount = 36
+		p.amount = 52
 		p.lifetime = 0.55
 		p.direction = Vector3(0, 0, -1)
 		p.spread = 14.0
-		p.initial_velocity_min = 22.0
-		p.initial_velocity_max = 30.0
+		p.initial_velocity_min = 25.0
+		p.initial_velocity_max = 36.0
 		p.gravity = Vector3(0, 2, 0)
-		p.scale_amount_min = 0.6
-		p.scale_amount_max = 1.4
+		p.scale_amount_min = 0.7
+		p.scale_amount_max = 1.8
 		p.color_ramp = _flame_gradient()
 		p.mesh = _flame_mesh(0.5)
 		p.position = Vector3(x, 2.0, -4.0)
 		player.camera.add_child(p)
 		flames.append(p)
-	_add_box(Vector3(-3.6, 1.6, -4.0), Vector3(0.9, 0.9, 2.5), Color(0.35, 0.25, 0.2))
-	_add_box(Vector3(3.6, 1.6, -4.0), Vector3(0.9, 0.9, 2.5), Color(0.35, 0.25, 0.2))
+	for x in [-3.6, 3.6]:
+		_add_box(Vector3(x, 1.6, -4.0), Vector3(1.25, 1.2, 3.2), Color(0.16, 0.18, 0.19))
+		_add_box(Vector3(x, 1.6, -5.82), Vector3(1.38, 1.3, 0.42), Color(0.72, 0.28, 0.12), Color(1.0, 0.22, 0.04))
+		_add_box(Vector3(x, 2.26, -4.0), Vector3(1.28, 0.18, 1.5), Color(0.96, 0.58, 0.12))
+		_add_box(Vector3(x, 1.6, -2.35), Vector3(1.4, 1.35, 0.48), Color(0.3, 0.34, 0.35))
 
 func _flame_gradient() -> Gradient:
 	var g := Gradient.new()
@@ -402,36 +420,121 @@ func _spread(dir: Vector3, deg: float) -> Vector3:
 	var r := sqrt(randf()) * tan(deg_to_rad(deg))
 	return (dir + (b * cos(a) + u * sin(a)) * r).normalized()
 
-func _add_box(pos: Vector3, size: Vector3, color: Color) -> void:
+func _add_box(pos: Vector3, size: Vector3, color: Color, glow: Color = Color.TRANSPARENT) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
 	mi.mesh = bm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mi.material_override = mat
+	mi.material_override = _industrial_material(color, 0.62, glow)
 	mi.position = pos
 	player.camera.add_child(mi)
 
+func _industrial_material(color: Color, metallic := 0.62, glow: Color = Color.TRANSPARENT) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = metallic
+	mat.roughness = 0.84
+	if glow != Color.TRANSPARENT:
+		mat.emission_enabled = true
+		mat.emission = glow
+		mat.emission_energy_multiplier = 1.8
+	return mat
+
+func _weapon_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, glow: Color = Color.TRANSPARENT) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	part.material_override = _industrial_material(color, 0.32, glow)
+	part.position = pos
+	parent.add_child(part)
+	return part
+
+func _weapon_rivet(parent: Node3D, pos: Vector3, radius := 0.12) -> void:
+	var rivet := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2.0
+	sphere.radial_segments = 8
+	sphere.rings = 4
+	rivet.mesh = sphere
+	rivet.material_override = _industrial_material(Color(0.55, 0.48, 0.34), 0.72)
+	rivet.position = pos
+	parent.add_child(rivet)
+
+func _weapon_bore(parent: Node3D, pos: Vector3, radius: float, depth: float, color: Color) -> MeshInstance3D:
+	var bore := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = radius
+	cylinder.bottom_radius = radius
+	cylinder.height = depth
+	cylinder.radial_segments = 12
+	bore.mesh = cylinder
+	bore.material_override = _industrial_material(color, 0.55)
+	bore.rotation_degrees.x = 90.0
+	bore.position = pos
+	parent.add_child(bore)
+	return bore
+
 func _style_weapon(side: String, id: String) -> void:
-	if id == "fist":
-		return
 	var fist: MeshInstance3D = player.fists[side]
 	var bm := BoxMesh.new()
-	var mat := StandardMaterial3D.new()
+	bm.size = Vector3(1.6, 1.5, 3.2)
+	var mat := _industrial_material(Color(0.19, 0.2, 0.19), 0.28)
 	if id == "plasma":
-		bm.size = Vector3(1.1, 1.1, 4.5)
-		mat.albedo_color = Color(0.2, 0.35, 0.4)
-		mat.emission_enabled = true
-		mat.emission = Color(0.2, 0.9, 1.0)
-		mat.emission_energy_multiplier = 1.5
+		bm.size = Vector3(2.0, 1.9, 4.8)
+		mat = _industrial_material(Color(0.16, 0.18, 0.17), 0.28)
+		_weapon_box(fist, Vector3(0, 0.94, -0.8), Vector3(2.2, 0.32, 3.4), Color(0.44, 0.29, 0.12))
+		_weapon_box(fist, Vector3(-0.93, 0.22, -1.8), Vector3(0.3, 1.2, 3.5), Color(0.32, 0.34, 0.31))
+		_weapon_box(fist, Vector3(0.93, 0.22, -1.8), Vector3(0.3, 1.2, 3.5), Color(0.32, 0.34, 0.31))
+		_weapon_box(fist, Vector3(0, 0.18, -2.0), Vector3(0.72, 0.3, 3.8), Color(0.13, 0.31, 0.33), Color(0.12, 0.48, 0.52))
+		_weapon_box(fist, Vector3(0, 0.3, -4.52), Vector3(1.72, 1.48, 0.55), Color(0.32, 0.34, 0.32))
+		_weapon_box(fist, Vector3(0, -0.88, -0.55), Vector3(1.8, 0.22, 3.2), Color(0.39, 0.21, 0.1))
+		_weapon_box(fist, Vector3(0, 1.16, -0.85), Vector3(1.25, 0.12, 2.55), Color(0.72, 0.47, 0.16))
+		_weapon_box(fist, Vector3(0, 0.32, -4.83), Vector3(0.92, 0.78, 0.12), Color(0.12, 0.14, 0.13))
+		_weapon_bore(fist, Vector3(0, 0.32, -4.94), 0.43, 0.3, Color(0.07, 0.09, 0.09))
+		for z in [-1.0, -1.5, -2.0, -2.5]:
+			_weapon_box(fist, Vector3(-0.42, 0.62, z), Vector3(0.32, 0.08, 0.2), Color(0.07, 0.09, 0.08))
+			_weapon_box(fist, Vector3(0.42, 0.62, z), Vector3(0.32, 0.08, 0.2), Color(0.07, 0.09, 0.08))
+		for x in [-0.78, 0.78]:
+			for z in [-0.5, -2.8, -4.12]:
+				_weapon_rivet(fist, Vector3(x, 0.79, z), 0.1)
+	elif id == "sword":
+		bm.size = Vector3(1.75, 1.6, 3.5)
+		_weapon_box(fist, Vector3(0, 0.4, -0.7), Vector3(3.0, 0.42, 1.35), Color(0.57, 0.35, 0.12))
+		_weapon_box(fist, Vector3(0, 0.23, -4.0), Vector3(1.05, 0.8, 6.7), Color(0.34, 0.37, 0.35))
+		_weapon_box(fist, Vector3(-0.12, 0.66, -4.0), Vector3(0.58, 0.15, 5.85), Color(0.53, 0.55, 0.5))
+		_weapon_box(fist, Vector3(0.53, 0.23, -4.0), Vector3(0.14, 0.84, 6.15), Color(0.7, 0.37, 0.12))
+		_weapon_box(fist, Vector3(0, -0.3, -4.0), Vector3(1.16, 0.18, 5.9), Color(0.16, 0.18, 0.17))
+		_weapon_box(fist, Vector3(0, 0.23, -7.62), Vector3(0.16, 0.66, 0.76), Color(0.61, 0.63, 0.57))
+		_weapon_box(fist, Vector3(0, 0.32, -0.18), Vector3(0.48, 0.95, 1.7), Color(0.25, 0.27, 0.25))
+		_weapon_box(fist, Vector3(0, 0.88, -0.7), Vector3(2.5, 0.12, 0.18), Color(0.87, 0.55, 0.14))
+		for z in [-1.5, -2.2, -2.9, -3.6, -4.3, -5.0, -5.7, -6.4]:
+			_weapon_box(fist, Vector3(-0.57, 0.23, z), Vector3(0.28, 0.1, 0.26), Color(0.68, 0.55, 0.32))
+		for z in [-0.55, -1.0, -1.45]:
+			_weapon_box(fist, Vector3(0, 0.34, z), Vector3(0.18, 0.12, 0.16), Color(0.12, 0.13, 0.12))
+		for x in [-0.34, 0.34]:
+			_weapon_rivet(fist, Vector3(x, 0.86, -0.68), 0.12)
 	else:
-		bm.size = Vector3(0.5, 0.5, 8.0)
-		mat.albedo_color = Color(0.8, 0.85, 0.9)
-		mat.metallic = 0.8
-		mat.roughness = 0.3
+		_weapon_box(fist, Vector3(0, 0.94, -0.25), Vector3(2.1, 0.3, 1.8), Color(0.61, 0.39, 0.13))
+		_weapon_box(fist, Vector3(0, -0.94, -0.25), Vector3(1.9, 0.22, 1.9), Color(0.14, 0.16, 0.15))
+		for x in [-0.55, 0.55]:
+			_weapon_rivet(fist, Vector3(x, 0.82, -0.8), 0.12)
 	fist.mesh = bm
 	fist.material_override = mat
+
+func _build_cannon_rig() -> void:
+	_add_box(Vector3(3.6, 2.2, -5.0), Vector3(2.2, 2.0, 5.2), Color(0.15, 0.17, 0.16))
+	_add_box(Vector3(3.6, 3.25, -4.8), Vector3(2.4, 0.3, 2.8), Color(0.55, 0.34, 0.12))
+	_add_box(Vector3(3.6, 2.2, -7.5), Vector3(2.5, 2.3, 0.75), Color(0.32, 0.34, 0.31), Color(0.8, 0.23, 0.04))
+	_add_box(Vector3(3.6, 2.2, -8.0), Vector3(1.8, 1.62, 0.34), Color(0.09, 0.11, 0.1))
+	_add_box(Vector3(3.6, 1.08, -4.7), Vector3(1.85, 0.25, 2.5), Color(0.39, 0.22, 0.1))
+	for x in [2.7, 4.5]:
+		for y in [1.45, 2.95]:
+			_add_box(Vector3(x, y, -7.92), Vector3(0.13, 0.13, 0.08), Color(0.75, 0.57, 0.3))
+			_add_box(Vector3(x, y, -5.4), Vector3(0.14, 0.14, 0.14), Color(0.5, 0.46, 0.35))
+	for y in [1.7, 2.0, 2.3, 2.6, 2.9]:
+		_add_box(Vector3(3.6, y, -8.22), Vector3(0.85, 0.08, 0.05), Color(0.35, 0.39, 0.36))
 
 func _spawn_projectile(origin: Vector3, vel: Vector3, color: Color, radius: float,
 		damage: float, stun := 0.0, extra := 1.5, kind := "plasma") -> void:
