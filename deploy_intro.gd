@@ -275,7 +275,7 @@ func _cine_step(delta: float) -> void:
 			# Legs buckle under the weight, then the frame pushes back up
 			var env := phase_t / 0.08 if phase_t < 0.08 else exp(-(phase_t - 0.08) * 5.0)
 			dip = 2.6 * s * env
-			pitch = -0.28 * env
+			pitch = -0.42 * env
 			fov = base_fov - 6.0 * env
 			if phase_t >= IMPACT_HOLD:
 				_finish()
@@ -293,7 +293,19 @@ func _cine_step(delta: float) -> void:
 		pitch + randf_range(-1, 1) * shake * 0.06,
 		randf_range(-1, 1) * shake * 0.06,
 		sway + randf_range(-1, 1) * shake * 0.08))
-	cam.global_transform = Transform3D(rest.basis * rot, rest.origin + offset + rest.basis * jitter)
+	var cockpit := Transform3D(rest.basis * rot, rest.origin + offset + rest.basis * jitter)
+
+	# The carry is a chase shot so the slung Jaeger and both helicopters are on screen;
+	# it swings into the cockpit view as the hooks let go.
+	var blend := 1.0
+	if phase == "glide" or phase == "snap":
+		blend = clampf((t - (GLIDE - 0.5)) / 0.7, 0.0, 1.0)
+	var look := model.global_position + Vector3(0, 8.0 * s, 0)
+	var right := fwd.cross(Vector3.UP).normalized()
+	var chase_pos := look - fwd * (32.0 * s) + Vector3(0, 12.0 * s, 0) + right * (14.0 * s)
+	chase_pos += right * sin(t * 0.9) * 0.5 * s + Vector3(0, sin(t * 1.7) * 0.35 * s, 0)   # rotor wash
+	var chase := Transform3D(Basis.looking_at(look - chase_pos, Vector3.UP), chase_pos)
+	cam.global_transform = chase.interpolate_with(cockpit, blend)
 	cam.fov = fov
 
 	if escort != null and not escort.orbiting:
@@ -317,12 +329,12 @@ func _release() -> void:
 
 func _impact() -> void:
 	trauma = 1.0
-	model.visible = false                 # the knee-buckle dip would put the camera inside its arms
 	Fx.hit_stop(0.12)
 	Fx.splash(ground, 1.0)
 	for i in 8:
 		var a := TAU * i / 8.0
-		Fx.splash(ground + Vector3(cos(a), 0, sin(a)) * randf_range(5.0, 9.0) * s, 0.9)
+		Fx.splash(ground + Vector3(cos(a), 0, sin(a)) * randf_range(6.0, 11.0) * s, 1.0)
+	Fx.splash(ground + Vector3(0, 0.5, 0), 1.4)
 
 func _finish() -> void:
 	if done:
