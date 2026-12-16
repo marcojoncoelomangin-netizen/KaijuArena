@@ -4,15 +4,16 @@ extends Node3D
 # Run: godot --path . res://kaiju_lineup.tscn -- --out=/tmp/shots
 # Each entry is [species, look_seed, x offset]. Rest pose only (no animator).
 const LINEUP := [
-	["brute", 101, -22.0],
-	["colossus", 202, 0.0],
-	["stalker", 303, 22.0],
+	["stalker", 303, -33.0],
+	["colossus", 202, -11.0],
+	["brute", 101, 11.0],
+	["leviathan", 404, 33.0],
 ]
 
 # Camera shots: [name, eye, target]
 const SHOTS := [
-	["lineup", Vector3(0, 13, -82), Vector3(0, 10, 0)],
-	["lineup_34", Vector3(-52, 18, -62), Vector3(0, 10, 0)],
+	["lineup", Vector3(0, 14, -100), Vector3(0, 10, 0)],
+	["lineup_34", Vector3(-64, 20, -76), Vector3(0, 10, 0)],
 ]
 
 var cam: Camera3D
