@@ -488,6 +488,9 @@ func _process(delta: float) -> void:
 				var tag := "  SOLO" if crew.solo() else ""
 				l.text = "%s  %s  Lv%d  [%s]%s" % [side, p.name, p.level, p.personality_name(), tag]
 				l.add_theme_color_override("font_color", seat_col)
+				if float(crew.rabbit_depth[i]) > 0.0:
+					l.text = "%s  %s  CHASING THE RABBIT %d%%  hold [X]" % [side, p.name, int(crew.rabbit_depth[i])]
+					l.add_theme_color_override("font_color", Color(1.0, 0.65, 0.3).lerp(seat_col, 0.5 + 0.5 * sin(t * 10.0)))
 				black_a[i] = move_toward(black_a[i], 0.0, delta * 8.0)
 			black_rects[i].modulate.a = black_a[i]
 			if frame != null and is_instance_valid(frame):

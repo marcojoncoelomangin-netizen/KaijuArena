@@ -115,6 +115,11 @@ var check_timer := CHECK_INTERVAL
 var finished := false
 var story: Array[String] = []     # events for the campaign log
 
+# Written by DriftRabbit: how deep each pilot is in a memory, and whether they're lost in it
+var rabbit_depth := [0.0, 0.0]
+var rabbit_lost := [false, false]
+var rabbit_slow := 1.0
+
 func setup(p, jg: Jaeger) -> void:
 	player = p
 	jaeger = jg
@@ -145,7 +150,7 @@ func solo_pilot() -> Pilot:
 
 func side_locked(side: String) -> bool:
 	var i := 0 if side == "left" else 1
-	return ejected_idx == i and lock_timer > 0.0
+	return (ejected_idx == i and lock_timer > 0.0) or rabbit_lost[i]
 
 # Seats still occupied by living pilots (an ejecting pilot is still aboard).
 func seated() -> Array:
@@ -222,7 +227,7 @@ func _prof() -> float:
 func move_mult() -> float:
 	var strain_pen := 1.0 - clampf((strain - 50.0) / 50.0, 0.0, 1.0) * 0.2
 	if not solo():
-		return strain_pen
+		return strain_pen * rabbit_slow
 	return lerpf(0.65, 0.95, _prof()) * strain_pen
 	
 func damage_mult() -> float:

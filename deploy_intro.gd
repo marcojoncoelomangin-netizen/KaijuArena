@@ -234,6 +234,12 @@ func _drift_step() -> void:
 	if frame != null:
 		frame.power = clampf((t - flick_end) / DRIFT_FILL, 0.0, 1.0)
 
+	# Memories flash through each pilot's half as the two minds connect
+	if t > flick_end and t < fill_end:
+		var rabbit := get_tree().get_first_node_in_group("drift_rabbit")
+		if rabbit != null and randf() < get_process_delta_time() * 1.6:
+			rabbit.flash(randi() % 2, randf_range(0.12, 0.25), randf_range(0.35, 0.6))
+
 	var k := clampf((t - flick_end) / DRIFT_FILL, 0.0, 1.0)
 	k = 1.0 - pow(1.0 - k, 2.0)
 	var shown := target_drift * k          # stops at the real drift value, not 100%
