@@ -239,7 +239,8 @@ func _swing(side: String) -> void:
 		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_property(fist, "position", rest + Vector3(inward * 4.5, 0.6, -5.5), 0.09) \
 		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(fist, "rotation:y", inward * 1.15, 0.09) \
+	# The blade points down local -Z, so negative yaw leads a rightward left-arm cut.
+	tw.parallel().tween_property(fist, "rotation:y", -inward * 1.15, 0.09) \
 		.set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(_sword_hit.bind(side))
 	tw.tween_property(fist, "position", rest, 0.26) \
