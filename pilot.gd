@@ -172,6 +172,84 @@ const BACKSTORIES := [
 	"Former professional kickboxer.", "Volunteered the day the Shatterdome opened.",
 ]
 
+# Names come from the pilot's nationality and gender.
+# The Pacific is carved into power blocs, not old nations.
+const NATIONALITIES := {
+	"oceania": {"name": "Oceania", "desc": "Australia and New Zealand, the southern wall.",
+		"male": ["Tane", "Sione", "Rangi", "Manu", "Jack", "Liam", "Rory", "Angus", "Wade", "Hamish"],
+		"female": ["Aroha", "Leilani", "Moana", "Nia", "Matilda", "Bronte", "Isla", "Keeley", "Piper", "Tui"],
+		"last": ["Ngata", "Moana", "Parata", "Hemara", "Campbell", "McKenzie", "Kavanagh", "MacLeod", "Walker", "Dawson"]},
+	"east_asian_union": {"name": "East Asian Union", "desc": "China, North Korea and Mongolia.",
+		"male": ["Wei", "Jin", "Hao", "Lei", "Cheng", "Jun", "Kim", "Ri", "Temur", "Bat-Erdene"],
+		"female": ["Lin", "Xia", "Yun", "Jing", "Lan", "Yue", "Hyeon", "Sarangerel", "Altantsetseg", "Mei"],
+		"last": ["Chen", "Li", "Wang", "Zhang", "Liu", "Yang", "Kim", "Ri", "Ganbold", "Batbayar"]},
+	"seato": {"name": "SEATO", "desc": "Thailand, Burma, Cambodia and Singapore.",
+		"male": ["Somchai", "Aung", "Dara", "Rithy", "Chai", "Kyaw", "Vibol", "Seng"],
+		"female": ["Mali", "Thiri", "Sreypov", "Chanthou", "Aye", "Kanya", "Sophea", "May"],
+		"last": ["Somboon", "Aung", "Sok", "Chai", "Tan", "Lim", "Wong", "Khin"]},
+	"indochinese_union": {"name": "Indochinese Union", "desc": "Vietnam and Laos.",
+		"male": ["Minh", "Duc", "Thanh", "Khamla", "Bounmy", "Quan", "Vann", "Som"],
+		"female": ["Linh", "Mai", "Thao", "Chansy", "Noy", "Hoa", "Lan", "Bua"],
+		"last": ["Nguyen", "Tran", "Pham", "Le", "Vong", "Sisavath", "Khamphanh", "Duang"]},
+	"empire_of_japan": {"name": "Empire of Japan", "desc": "Japan, Taiwan and South Korea.",
+		"male": ["Kenji", "Hiro", "Kaito", "Riku", "Akira", "Min-ho", "Jae", "Takeshi", "Daichi", "Jun"],
+		"female": ["Yuki", "Hana", "Mei", "Keiko", "Aiko", "Sakura", "Ji-woo", "Hsin", "Naomi", "Rin"],
+		"last": ["Tanaka", "Mori", "Yamamoto", "Nakamura", "Sato", "Suzuki", "Kobayashi", "Kim", "Park", "Lee"]},
+	"indonesia": {"name": "Indonesia", "desc": "The archipelago, first to face the breach.",
+		"male": ["Budi", "Agus", "Wayan", "Rizky", "Putra", "Eko", "Dwi", "Joko"],
+		"female": ["Siti", "Ayu", "Dewi", "Rini", "Putri", "Indah", "Sri", "Kartika"],
+		"last": ["Santoso", "Wijaya", "Saputra", "Hidayat", "Nugroho", "Kusuma", "Pratama", "Suryadi"]},
+	"philippines": {"name": "Philippines", "desc": "The island chain, always in the storm's path.",
+		"male": ["Jose", "Miguel", "Paolo", "Rico", "Carlo", "Andres", "Dante", "Ramon"],
+		"female": ["Maria", "Rosa", "Liza", "Corazon", "Imelda", "Ana", "Tess", "Marisol"],
+		"last": ["Dela Cruz", "Santos", "Reyes", "Bautista", "Garcia", "Mendoza", "Ramos", "Aquino"]},
+	"soviet_union": {"name": "Soviet Union", "desc": "The northern giant.",
+		"male": ["Viktor", "Dmitri", "Mikhail", "Andrei", "Nikolai", "Pavel", "Oskar", "Anton"],
+		"female": ["Anya", "Zoya", "Nadia", "Lena", "Sasha", "Vera", "Katya", "Irina"],
+		"last": ["Volkov", "Petrov", "Ivanov", "Kuznetsov", "Sokolov", "Orlov", "Morozov", "Novak"]},
+	"usa": {"name": "USA", "desc": "The Jaeger program's first backer.",
+		"male": ["Marcus", "Ethan", "Noah", "Daniel", "Caleb", "Oliver", "Theo", "Reuben", "Isaac", "Connor"],
+		"female": ["Elena", "Chloe", "Sienna", "Naomi", "Maeve", "Tessa", "Camila", "Esme", "Harper", "Rowan"],
+		"last": ["Hart", "Walker", "Williams", "Bennett", "Campbell", "Thompson", "Murphy", "Mitchell", "Wilson", "Clarke", "Foster", "Hughes"]},
+	"latin_union": {"name": "Latin Union", "desc": "French, Spanish and Italian expeditionaries.",
+		"male": ["Luca", "Mateo", "Santiago", "Emilio", "Rafael", "Julien", "Matteo", "Alessandro"],
+		"female": ["Camila", "Valentina", "Lucia", "Isabel", "Sofia", "Amelie", "Chiara", "Giulia"],
+		"last": ["Moretti", "Rossi", "Laurent", "Dubois", "Bernard", "Fernandez", "Alvarez", "Romero", "Costa", "Romano"]},
+}
+
+const OCCUPATIONS := [
+	"Navy helicopter pilot", "Firefighter", "Deep-sea welder", "Combat engineer",
+	"Simulator instructor", "Rescue boat coxswain", "Kickboxer", "Jaeger technician",
+	"Field medic", "Salvage diver", "Coast guard navigator", "Construction foreman",
+	"Test pilot", "Miner", "Commercial fisher", "Steelworker",
+]
+
+# How two pilots are connected. Effects ride on the existing bonus keys so they
+# flow through own_bonus() and Jaeger.bonus().
+const RELATION_KINDS := {
+	"coworker": {"name": "Coworkers", "desc": "Paired by the program. Professional, nothing more.", "fx": {}},
+	"comrade":  {"name": "Comrades",  "desc": "They have fought together and trust each other under fire.",
+		"fx": {"fear_resist": 0.10, "bond_growth": 0.10}},
+	"friend":   {"name": "Friends",   "desc": "Close on and off the battlefield.",
+		"fx": {"bond_growth": 0.20}},
+	"sibling":  {"name": "Siblings",  "desc": "Family. They would die for each other.",
+		"fx": {"fear_resist": 0.20, "bond_growth": 0.30}},
+	"dating":   {"name": "Dating",    "desc": "Romantically involved, still finding their footing.",
+		"fx": {"drift_growth": 0.20, "bond_growth": 0.20}},
+	"married":  {"name": "Married",   "desc": "Married, and flying the same Jaeger. Everything is on the line.",
+		"fx": {"drift_growth": 0.30, "bond_growth": 0.30, "fear_resist": 0.15}},
+}
+
+# Shared pasts, keyed by how the pair is connected.
+const SHARED_PASTS := {
+	"coworker": ["Assigned to the same Jaeger on the same day.", "Came up through the same intake class."],
+	"comrade":  ["Pulled survivors out of a burning district together.", "Served on the same rescue crew before the program."],
+	"friend":   ["Trained together at the Academy.", "Spent two years on the same Wall construction crew."],
+	"sibling":  ["Grew up in the same house before the first breach."],
+	"dating":   ["Met at a Shatterdome bar and never quite left each other.", "Were pen pals before the program paired them."],
+	"married":  ["Married before the war, and posted together on purpose."],
+}
+
 var uid := ""
 var name := ""
 var xp := 0.0
@@ -182,6 +260,11 @@ var pick_offer: Array = []          # the three standard traits offered for the 
 var prestige := ""                  # fourth-slot trait id
 var prestige_unlocked := false
 var prestige_offer: Array = []
+
+# ---------- Identity ----------
+var gender := "female"           # "male" or "female"
+var nationality := "usa"         # key into NATIONALITIES
+var occupation := ""             # what they did before the program
 
 # ---------- Character ----------
 var personality := "pragmatic"
@@ -222,18 +305,38 @@ var bond: float:
 
 func _init(n := "") -> void:
 	uid = "%08x%04x" % [randi(), randi() % 65536]
-	name = n if n != "" else "%s %s" % [FIRST_NAMES.pick_random(), LAST_NAMES.pick_random()]
+	gender = ["male", "female"].pick_random()
+	nationality = NATIONALITIES.keys().pick_random()
+	name = n if n != "" else "%s %s" % [_given_name(), _family_name()]
 	personality = PERSONALITIES.keys().pick_random()
 	var cfg: Dictionary = PERSONALITIES[personality]
 	courage = randf_range(float(cfg.courage.x), float(cfg.courage.y))
 	loyalty = randf_range(float(cfg.loyalty.x), float(cfg.loyalty.y))
 	ambition = randf_range(float(cfg.ambition.x), float(cfg.ambition.y))
 	proficiency = randf_range(15.0, 70.0)
+	occupation = OCCUPATIONS.pick_random()
 	backstory = BACKSTORIES.pick_random()
 	morale = randf_range(50.0, 70.0)
 	fear = randf_range(0.0, 20.0)
 	for w in ["fist", "plasma", "sword"]:
 		weapon_prof[w] = randf_range(0.0, 20.0)
+
+func _given_name() -> String:
+	var nat: Dictionary = NATIONALITIES.get(nationality, NATIONALITIES["usa"])
+	var pool: Array = nat.get("male" if gender == "male" else "female", nat.male)
+	return pool.pick_random()
+
+func _family_name() -> String:
+	return NATIONALITIES.get(nationality, NATIONALITIES["usa"]).last.pick_random()
+
+func nationality_name() -> String:
+	return NATIONALITIES.get(nationality, {"name": "Unknown"}).name
+
+func gender_name() -> String:
+	return "Male" if gender == "male" else "Female"
+
+func identity_text() -> String:
+	return "%s %s, %s. Ex-%s." % [gender_name(), nationality_name(), personality_name(), occupation]
 
 func personality_name() -> String:
 	return PERSONALITIES[personality].name
@@ -334,7 +437,8 @@ func shift_mood(amount: float) -> void:
 	morale = clampf(morale + amount, 0.0, 100.0)
 
 func scare(amount: float) -> void:
-	fear = clampf(fear + amount * (1.0 - clampf(own_bonus("fear_resist"), 0.0, 0.9)), 0.0, 100.0)
+	var resist := own_bonus("fear_resist") + partner_relation_bonus("fear_resist")
+	fear = clampf(fear + amount * (1.0 - clampf(resist, 0.0, 0.9)), 0.0, 100.0)
 
 # ---------- History ----------
 func log_event(day: int, text: String) -> void:
@@ -367,15 +471,98 @@ static func meet(a: Pilot, b: Pilot) -> void:
 		d = clampf(28.0 + f * 45.0 + randf_range(-6.0, 6.0), 15.0, 80.0)
 	a.relations[b.uid].drift = d
 	b.relations[a.uid].drift = d
+	if str(a.relations[b.uid].get("kind", "")) == "":
+		_assign_kind(a, b)
 
 static func _new_relation(other: Pilot, affinity: float) -> Dictionary:
 	return {"name": other.name, "affinity": clampf(affinity, 0.0, 100.0), "drift": -1.0,
-		"kills": 0, "fights": 0, "tags": [], "veteran": "", "veteran_offer": []}
+		"kills": 0, "fights": 0, "tags": [], "veteran": "", "veteran_offer": [],
+		"kind": "", "past": "", "memories": []}
+
+# Who they are to each other. Siblings and couples are rarer, and a couple is always
+# one man and one woman.
+static func _assign_kind(a: Pilot, b: Pilot) -> void:
+	var f := fit(a, b)
+	var roll := randf()
+	var kind := "coworker"
+	if a.nationality == b.nationality and roll < 0.10:
+		kind = "sibling"
+	elif a.gender != b.gender and f >= 0.60 and roll < 0.22:
+		kind = "dating"
+	elif f >= 0.62:
+		kind = "friend"
+	elif f >= 0.48:
+		kind = "comrade"
+	set_relation_kind(a, b, kind)
+
+static func can_be_couple(a: Pilot, b: Pilot) -> bool:
+	return a != null and b != null and a != b and a.gender != b.gender
+
+static func set_relation_kind(a: Pilot, b: Pilot, kind: String) -> void:
+	if a == null or b == null or a == b:
+		return
+	if not RELATION_KINDS.has(kind):
+		kind = "coworker"
+	if (kind == "dating" or kind == "married") and not can_be_couple(a, b):
+		return
+	var ra := a.relation(b)
+	var rb := b.relation(a)
+	ra.kind = kind
+	rb.kind = kind
+	if str(ra.get("past", "")) == "":
+		var past: String = SHARED_PASTS.get(kind, [""]).pick_random()
+		ra.past = past
+		rb.past = past
+	if kind == "sibling":
+		_share_family_name(a, b)
+
+static func _share_family_name(a: Pilot, b: Pilot) -> void:
+	var fa := a.name.split(" ")
+	var fb := b.name.split(" ")
+	if fa.size() < 2 or fb.size() < 2:
+		return
+	var family: String = " ".join(fb.slice(1))
+	a.name = "%s %s" % [fa[0], family]
+	b.name = "%s %s" % [fb[0], family]
 
 func relation(other: Pilot) -> Dictionary:
 	if not relations.has(other.uid):
 		Pilot.meet(self, other)
 	return relations[other.uid]
+
+func relation_kind(other: Pilot) -> String:
+	var k := str(relation(other).get("kind", ""))
+	return k if k != "" else "coworker"
+
+func relation_kind_info(other: Pilot) -> Dictionary:
+	return RELATION_KINDS.get(relation_kind(other), RELATION_KINDS["coworker"])
+
+func relation_bonus(other: Pilot, key: String) -> float:
+	return float(relation_kind_info(other).fx.get(key, 0.0))
+
+func partner_relation_bonus(key: String) -> float:
+	if partner_uid == "" or not relations.has(partner_uid):
+		return 0.0
+	var k := str(relations[partner_uid].get("kind", ""))
+	return float(RELATION_KINDS.get(k, {}).get("fx", {}).get(key, 0.0))
+
+func shared_past(other: Pilot) -> String:
+	return str(relation(other).get("past", ""))
+
+func shared_memories(other: Pilot) -> Array:
+	return relation(other).get("memories", [])
+
+static func add_shared_memory(a: Pilot, b: Pilot, text: String) -> void:
+	if a == null or b == null or a == b or text == "":
+		return
+	for pair in [[a, b], [b, a]]:
+		var r: Dictionary = pair[0].relation(pair[1])
+		var mem: Array = r.get("memories", [])
+		if not mem.has(text):
+			mem.append(text)
+			if mem.size() > 6:
+				mem.pop_front()
+			r.memories = mem
 
 func affinity(other: Pilot) -> float:
 	return float(relation(other).affinity)
@@ -384,8 +571,8 @@ func affinity(other: Pilot) -> float:
 static func bond_change(a: Pilot, b: Pilot, amount: float) -> void:
 	var ra := a.relation(b)
 	var rb := b.relation(a)
-	var ga := (1.0 + a.own_bonus("bond_growth")) if amount > 0.0 else 1.0
-	var gb := (1.0 + b.own_bonus("bond_growth")) if amount > 0.0 else 1.0
+	var ga := (1.0 + a.own_bonus("bond_growth") + a.relation_bonus(b, "bond_growth")) if amount > 0.0 else 1.0
+	var gb := (1.0 + b.own_bonus("bond_growth") + b.relation_bonus(a, "bond_growth")) if amount > 0.0 else 1.0
 	ra.affinity = clampf(float(ra.affinity) + amount * ga, 0.0, 100.0)
 	rb.affinity = clampf(float(rb.affinity) + amount * gb, 0.0, 100.0)
 

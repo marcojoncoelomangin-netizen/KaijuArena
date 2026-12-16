@@ -2,14 +2,16 @@ class_name SaveGame
 extends RefCounted
 
 const PATH := "user://kaiju_campaign.save"
-const VERSION := 1
+const VERSION := 2
 
 const JAEGER_FIELDS := ["name", "home", "strength", "height", "speed_stat", "illegal", "hull", "status",
 	"pos", "from_pos", "dest_pos", "depart_time", "busy_until", "transfer_to", "kills", "rush",
 	"repair_from", "repair_start", "repair_paid", "drift", "weapon_l", "weapon_r", "special",
 	"mods", "parts", "repair_from_parts", "burnout"]
-const PILOT_FIELDS := ["name", "xp", "level", "pending_picks", "personality", "courage", "loyalty",
-	"ambition", "proficiency", "fatigue", "fights", "bond", "ejected"]
+const PILOT_FIELDS := ["uid", "name", "xp", "level", "pending_picks", "personality", "courage", "loyalty",
+	"ambition", "proficiency", "fatigue", "fights", "kills", "bond", "ejected", "morale", "fear",
+	"backstory", "activity_day", "prestige", "prestige_unlocked", "partner_uid",
+	"gender", "nationality", "occupation"]
 
 static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
@@ -56,6 +58,11 @@ static func _pack_pilot(p: Pilot) -> Dictionary:
 		d[k] = p.get(k)
 	d["traits"] = Array(p.traits)
 	d["memories"] = Array(p.memories).duplicate(true)
+	d["history"] = Array(p.history)
+	d["relations"] = p.relations.duplicate(true)
+	d["pick_offer"] = p.pick_offer.duplicate()
+	d["prestige_offer"] = p.prestige_offer.duplicate()
+	d["weapon_prof"] = p.weapon_prof.duplicate()
 	return d
 
 static func _pack_jaeger(j: Jaeger) -> Dictionary:
@@ -115,7 +122,8 @@ static func load_game() -> bool:
 		return false
 	var data = f.get_var()
 	f.close()
-	if typeof(data) != TYPE_DICTIONARY or int(data.get("version", 0)) != VERSION:
+	var ver := int(data.get("version", 0)) if typeof(data) == TYPE_DICTIONARY else 0
+	if typeof(data) != TYPE_DICTIONARY or ver < 1 or ver > VERSION:
 		return false
 
 	var gs := GameState
@@ -177,6 +185,11 @@ static func _unpack_pilot(d: Dictionary) -> Pilot:
 			p.set(k, d[k])
 	p.traits.assign(d.get("traits", []))
 	p.memories.assign(d.get("memories", []))
+	p.history.assign(d.get("history", []))
+	p.relations = d.get("relations", {})
+	p.pick_offer = d.get("pick_offer", [])
+	p.prestige_offer = d.get("prestige_offer", [])
+	p.weapon_prof = d.get("weapon_prof", {})
 	return p
 
 static func _unpack_jaeger(d: Dictionary) -> Jaeger:
@@ -187,6 +200,7 @@ static func _unpack_jaeger(d: Dictionary) -> Jaeger:
 	j.pilots.clear()
 	for pd in d.get("pilots", []):
 		j.pilots.append(_unpack_pilot(pd))
+	j.link_pilots()
 	return j
 
 static func _unpack_eco(d: Dictionary) -> void:
