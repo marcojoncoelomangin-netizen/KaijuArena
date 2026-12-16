@@ -221,4 +221,7 @@ func bonus(key: String, list: Array = []) -> float:
 		var v: String = str(src[0].relation(src[1]).get("veteran", ""))
 		if v != "" and Pilot.VETERAN_TRAITS.has(v):
 			total += float(Pilot.VETERAN_TRAITS[v].fx.get(key, 0.0))
+		var kind: String = str(src[0].relation(src[1]).get("kind", ""))
+		if Pilot.RELATION_KINDS.has(kind):
+			total += float(Pilot.RELATION_KINDS[kind].fx.get(key, 0.0))
 	return total
