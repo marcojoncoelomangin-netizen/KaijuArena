@@ -191,7 +191,7 @@ static func _unpack_jaeger(d: Dictionary) -> Jaeger:
 
 static func _unpack_eco(d: Dictionary) -> void:
 	var gs := GameState
-	var e := gs.eco
+	var e: Economy = gs.eco
 	e.researched = d.researched
 	e.progress = d.progress
 	e.current = d.current
