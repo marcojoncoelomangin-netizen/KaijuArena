@@ -661,10 +661,10 @@ func _resolve_pilot_fates(j: Jaeger) -> void:
 			_log("%s survived%s." % [p.name, " by ejecting" if was_ejected else ""])
 
 func _auto_eject(j: Jaeger) -> void:
-	var a := j.pilots[0]
-	var b := j.pilots[1]
-	var who := a if a.eject_inclination() >= b.eject_inclination() else b
-	var other := b if who == a else a
+	var a: Pilot = j.pilots[0]
+	var b: Pilot = j.pilots[1]
+	var who: Pilot = a if a.eject_inclination() >= b.eject_inclination() else b
+	var other: Pilot = b if who == a else a
 	who.ejected = true
 	other.remember("abandoned", who.name, -8.0)
 	_log("%s ejected before the Jaeger fell. %s remembers it." % [who.name, other.name])
