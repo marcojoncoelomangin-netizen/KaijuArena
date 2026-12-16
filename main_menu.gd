@@ -37,9 +37,9 @@ func _ready() -> void:
 	if SaveGame.exists():
 		options.append(["Load Saved Game", _load_game])
 	options.append(["New Campaign", _new_campaign])
-	options.append(["Quick Fight", Game.start_fight])
+	options.append(["Quick Fight", _open_loadout])
 	options.append(["Quit", get_tree().quit])
-	Game.build_menu(self, "KAIJU ARENA", "Pacific Rim-inspired prototype", options, 1.0)
+	menu = Game.build_menu(self, "KAIJU ARENA", "Pacific Rim-inspired prototype", options, 1.0)
 
 func _open_campaign() -> void:
 	get_tree().change_scene_to_file(Game.STRATEGY_SCENE)
