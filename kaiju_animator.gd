@@ -18,29 +18,47 @@ extends Node
 ## kinds: slam sweep charge spit bite grab pin shove drag maul throw (anything else gets a lunge)
 
 const STYLE := {
-	"brute": {"stride": 1.0, "turn": 80.0, "burst": 0.0, "swing": 24.0, "knee": 34.0, "arms": 20.0,
-		"sway": 4.5, "bob": 0.45, "dip": 0.9, "lean": 6.0, "twist": 7.0, "wave": 3.0, "crouch": 0.0,
-		"tail_sag": 4.0, "breath": 0.22, "track": 1.6, "twitch": 0.0},
+	# Bruiser: knuckle-walker. quad = front arms step like legs (diagonal gait), arm_lift = how far
+	# each fist lifts and tucks as it swings forward.
+	"brute": {"stride": 0.9, "turn": 70.0, "burst": 0.0, "swing": 16.0, "knee": 30.0, "arms": 22.0,
+		"sway": 7.0, "bob": 0.25, "dip": 2.0, "lean": 5.0, "twist": 9.0, "wave": 3.0, "crouch": 0.1,
+		"tail_sag": 4.0, "breath": 0.16, "track": 1.2, "twitch": 0.0,
+		"shift": 0.14, "lift_pow": 0.6, "heave": 2.2, "stomp": 0.06, "quad": true, "arm_lift": 26.0},
 	# Titan: slow, planted, every step lands. Extra keys (all optional, see _process):
-	# shift = sideways weight transfer, lift_pow < 1 = foot rises early and stomps down,
-	# heave = breathing size, stomp = camera shake per footfall.
+	# shift = sideways weight transfer, lift_pow < 1 = foot rises early and stomps down
+	# (> 1 = stays planted, then a quick sneaky lift), heave = breathing size,
+	# stomp = camera shake per footfall.
 	"armoured": {"stride": 0.85, "turn": 55.0, "burst": 0.0, "swing": 15.0, "knee": 38.0, "arms": 9.0,
 		"sway": 6.5, "bob": 0.2, "dip": 2.6, "lean": 4.0, "twist": 7.0, "wave": 2.5, "crouch": 0.1,
 		"tail_sag": 6.0, "breath": 0.14, "track": 0.8, "twitch": 0.0,
 		"shift": 0.16, "lift_pow": 0.55, "heave": 2.6, "stomp": 0.1},
-	"aquatic": {"stride": 1.1, "turn": 90.0, "burst": 0.0, "swing": 14.0, "knee": 22.0, "arms": 8.0,
-		"sway": 1.5, "bob": 0.2, "dip": 0.45, "lean": 4.0, "twist": 10.0, "wave": 11.0, "crouch": 0.2,
-		"tail_sag": 1.5, "breath": 0.28, "track": 2.0, "twitch": 0.25},
-	"fast": {"stride": 1.4, "turn": 110.0, "burst": 480.0, "swing": 32.0, "knee": 40.0, "arms": 10.0,
-		"sway": 1.0, "bob": 0.15, "dip": 0.3, "lean": 8.0, "twist": 3.0, "wave": 4.0, "crouch": 0.7,
-		"tail_sag": -3.0, "breath": 0.35, "track": 4.0, "twitch": 1.0},
-	"spitter": {"stride": 0.95, "turn": 95.0, "burst": 0.0, "swing": 22.0, "knee": 30.0, "arms": 14.0,
-		"sway": 3.0, "bob": 0.3, "dip": 0.6, "lean": 5.0, "twist": 5.0, "wave": 4.0, "crouch": 0.2,
-		"tail_sag": 2.0, "breath": 0.3, "track": 2.2, "twitch": 0.45},
+	# Reaver: low coiled stalk, crest held level, long tail sway.
+	"aquatic": {"stride": 1.0, "turn": 80.0, "burst": 0.0, "swing": 14.0, "knee": 34.0, "arms": 16.0,
+		"sway": 2.5, "bob": 0.12, "dip": 1.0, "lean": 3.0, "twist": 8.0, "wave": 8.0, "crouch": 0.35,
+		"tail_sag": 1.5, "breath": 0.2, "track": 1.6, "twitch": 0.15,
+		"shift": 0.08, "lift_pow": 1.6, "heave": 1.6, "stomp": 0.03, "quad": true, "arm_lift": 24.0},
+	# Scythe: lower and twitchier stalk; turns in bursts.
+	"fast": {"stride": 1.2, "turn": 100.0, "burst": 420.0, "swing": 22.0, "knee": 40.0, "arms": 20.0,
+		"sway": 1.5, "bob": 0.1, "dip": 0.6, "lean": 4.0, "twist": 5.0, "wave": 5.0, "crouch": 0.45,
+		"tail_sag": -2.0, "breath": 0.26, "track": 3.0, "twitch": 0.6,
+		"shift": 0.06, "lift_pow": 1.5, "heave": 1.4, "quad": true, "arm_lift": 30.0, "recover": 0.8},
+	# Ghoul: small fast skitter; short stride = quick cadence.
+	"spitter": {"stride": 0.6, "turn": 130.0, "burst": 520.0, "swing": 26.0, "knee": 44.0, "arms": 24.0,
+		"sway": 2.0, "bob": 0.1, "dip": 0.4, "lean": 3.0, "twist": 6.0, "wave": 10.0, "crouch": 0.2,
+		"tail_sag": 0.0, "breath": 0.42, "track": 3.5, "twitch": 0.8,
+		"shift": 0.05, "lift_pow": 0.8, "heave": 1.2, "quad": true, "arm_lift": 30.0, "recover": 0.6},
 }
-# Plans on the reworked stage-1 animation set (signature attacks driven from the kaiju's
-# fight state, heavy roar and stagger, glow throb). Others keep the original behaviour.
-const STAGED := ["armoured"]
+# Plans on the reworked animation set (attacks driven from the kaiju's fight state, heavy
+# roar and stagger, glow throb). Plans not listed keep the original behaviour.
+const STAGED := ["armoured", "brute", "aquatic", "fast", "spitter"]
+# Idle behaviour weights per reworked plan: heavy ones scan and breathe, small ones twitch.
+const IDLE_MIX := {
+	"armoured": {"look": 2.0, "huff": 1.4, "growl": 0.8, "flex": 0.4, "flick": 0.4, "roar": 0.35},
+	"brute": {"look": 1.4, "huff": 1.2, "growl": 1.0, "flex": 1.0, "flick": 0.3, "roar": 0.3},
+	"aquatic": {"look": 1.6, "huff": 0.9, "growl": 0.9, "sniff": 1.0, "flick": 0.8, "roar": 0.25},
+	"fast": {"look": 1.2, "huff": 0.5, "growl": 0.8, "sniff": 1.0, "twitch": 1.0, "flick": 0.8, "roar": 0.25},
+	"spitter": {"look": 1.0, "huff": 0.4, "growl": 1.0, "sniff": 1.2, "twitch": 1.6, "flick": 1.0, "roar": 0.3},
+}
 const MAX_LAG := 1.047          # 60 degrees
 const EMERGE_TIME := 2.2
 const EMERGE_DEPTH := 13.0
@@ -168,7 +186,8 @@ func play_strike(kind: String, hold := 0.0) -> void:
 		return
 	var p := _strike_pose(kind)
 	var snap := 0.12 if kind == "charge" else 0.08
-	_play([[p, snap, "snap"], [p, 0.15 + hold + (0.1 if staged else 0.0)], [{}, 1.1 if staged else 0.7, "out"]])
+	_play([[p, snap, "snap"], [p, 0.15 + hold + (0.1 if staged else 0.0)],
+		[{}, float(st.get("recover", 1.1)) if staged else 0.7, "out"]])
 
 func play_brace() -> void:
 	var p := {"lift": Vector3(0, -0.9, 0), "torso": Vector3(-14, 0, 0), "head": Vector3(-14, 0, 0), "jaw": Vector3(-10, 0, 0)}
@@ -295,10 +314,16 @@ func relax(time := 0.3) -> void:
 	if not fallen:
 		_play([[{}, time]])
 
-# ---------------- Titan (staged) actions ----------------
+# ---------------- Reworked (staged) actions ----------------
 # Roar: draw in and crouch, then rear up with the jaw wide and arms flung low and out,
 # shaking; seams and eyes flare. Shake lands on the rear, not the inhale.
 func _heavy_roar(time: float) -> void:
+	if plan == "brute":
+		_brute_roar(time)
+		return
+	if plan != "armoured":
+		_low_roar(time)
+		return
 	var inhale := {"lift": Vector3(0, -0.8, 0), "torso": Vector3(-14, 0, 0), "neck": Vector3(-10, 0, 0),
 		"head": Vector3(-18, 0, 0), "jaw": Vector3(-8, 0, 0), "tail": Vector3(6, 0, 0)}
 	_sym(inhale, "shoulder", Vector3(-10, 0, -8))
@@ -355,6 +380,97 @@ func _heavy_stagger(d: Vector3, f: float, time: float) -> void:
 		[{}, 0.6]])
 	_shake(0.12 * f, 50.0)
 
+
+# Bruiser roar: rears up off its knuckles, arms thrown high and wide.
+func _brute_roar(time: float) -> void:
+	var inhale := {"lift": Vector3(0, -0.8, 0), "torso": Vector3(-12, 0, 0), "head": Vector3(-14, 0, 0), "jaw": Vector3(-8, 0, 0)}
+	_sym(inhale, "elbow", Vector3(40, 0, 0))
+	_legs_crouch(inhale, 0.6)
+	var rear := {"lift": Vector3(0, 1.4, 0), "torso": Vector3(26, 0, 0), "neck": Vector3(16, 0, 0), "head": Vector3(36, 0, 0),
+		"jaw": Vector3(-75, 0, 0), "tail": Vector3(-8, 0, 0), "tremble": Vector3(1.6, 0, 0)}
+	_sym(rear, "shoulder", Vector3(110, 0, 70))
+	_sym(rear, "elbow", Vector3(60, 0, 0))
+	_play([[inhale, 0.5, "in"], [rear, 0.25, "snap"], [_with(rear, "head", Vector3(40, 0, 0)), maxf(time, 0.6)],
+		[{"lift": Vector3(0, -0.6, 0), "torso": Vector3(-8, 0, 0)}, 0.35, "in"], [{}, 0.7]])
+	_roar_hit(0.55, 0.3)
+
+# Low roar for the crawlers: front stays planted, the head thrusts out and up, jaw wide,
+# tail lifts; the whole body shakes.
+func _low_roar(time: float) -> void:
+	var inhale := {"lift": Vector3(0, -0.5, 0), "torso": Vector3(-6, 0, 0), "neck": Vector3(-14, 0, 0),
+		"head": Vector3(-20, 0, 0), "jaw": Vector3(-6, 0, 0), "tail": Vector3(6, 0, 0)}
+	_legs_crouch(inhale, 0.5)
+	var thrust := {"lift": Vector3(0, 0.3, 0), "torso": Vector3(8, 0, 0), "neck": Vector3(20, 0, 0), "head": Vector3(26, 0, 0),
+		"jaw": Vector3(-80, 0, 0), "tail": Vector3(-14, 0, 0), "tremble": Vector3(1.7, 0, 0)}
+	_sym(thrust, "shoulder", Vector3(-6, 0, 10))
+	var hold := _with(_with(thrust, "head", Vector3(30, 14, 0)), "neck", Vector3(20, 8, 0))
+	_play([[inhale, 0.4, "in"], [thrust, 0.18, "snap"], [hold, maxf(time * 0.5, 0.3)],
+		[_with(hold, "head", Vector3(28, -14, 0)), maxf(time * 0.5, 0.3)], [{}, 0.6]])
+	_roar_hit(0.42, 0.2 if plan == "spitter" else 0.28)
+
+func _roar_hit(at: float, shake: float) -> void:
+	get_tree().create_timer(at).timeout.connect(func():
+		if is_instance_valid(self):
+			_flare(1.4)
+			_shake(shake, 80.0))
+
+# Signature attack poses that replace the generic ones for a plan's attack. Empty = none.
+#   Titan sweep: tail lash.        Bruiser slam: two-fist hammer.
+#   Reaver slam: crest smash.      Scythe sweep: horn sweep.      Ghoul slam: lunge-bite.
+func _sig_pose(kind: String, strike: bool) -> Dictionary:
+	var p := {}
+	match [plan, kind]:
+		["armoured", "sweep"]:
+			return _sweep_strike() if strike else _sweep_windup()
+		["brute", "slam"]:
+			if not strike:
+				p = {"lift": Vector3(0, 1.0, 0), "torso": Vector3(24, 0, 0), "neck": Vector3(8, 0, 0), "head": Vector3(14, 0, 0),
+					"jaw": Vector3(-50, 0, 0)}
+				_sym(p, "shoulder", Vector3(165, 0, -12))
+				_sym(p, "elbow", Vector3(50, 0, 0))
+				_legs_crouch(p, 0.3)
+			else:
+				p = {"lift": Vector3(0, -1.8, 0), "torso": Vector3(-32, 0, 0), "neck": Vector3(-10, 0, 0), "head": Vector3(-18, 0, 0),
+					"jaw": Vector3(-20, 0, 0), "tremble": Vector3(0.8, 0, 0)}
+				_sym(p, "shoulder", Vector3(60, 0, -6))
+				_sym(p, "elbow", Vector3(-5, 0, 0))
+				_legs_crouch(p, 0.8)
+		["aquatic", "slam"]:
+			if not strike:
+				p = {"lift": Vector3(0, 0.8, 0), "torso": Vector3(18, 0, 0), "neck": Vector3(20, 0, 0), "head": Vector3(34, 0, 0),
+					"jaw": Vector3(-30, 0, 0), "tail": Vector3(6, 0, 0)}
+				_sym(p, "shoulder", Vector3(20, 0, 10))
+				_legs_crouch(p, 0.5)
+			else:
+				p = {"lift": Vector3(0, -1.2, 0), "torso": Vector3(-20, 0, 0), "neck": Vector3(-26, 0, 0), "head": Vector3(-40, 0, 0),
+					"jaw": Vector3(-8, 0, 0), "tail": Vector3(-8, 0, 0), "tremble": Vector3(0.7, 0, 0)}
+				_sym(p, "shoulder", Vector3(40, 0, 10))
+				_sym(p, "elbow", Vector3(30, 0, 0))
+				_legs_crouch(p, 0.6)
+		["fast", "sweep"]:
+			if not strike:
+				p = {"lift": Vector3(0, -0.6, 0), "torso": Vector3(-6, 30, 8), "neck": Vector3(0, -14, 0), "head": Vector3(10, -34, 0),
+					"jaw": Vector3(-24, 0, 0), "tail": Vector3(0, 20, 0)}
+				_sym(p, "shoulder", Vector3(16, 0, 12))
+				_legs_crouch(p, 0.8)
+			else:
+				p = {"lift": Vector3(0, -0.3, 0), "torso": Vector3(-10, -40, -10), "neck": Vector3(-6, 20, 0), "head": Vector3(-24, 38, 0),
+					"jaw": Vector3(-40, 0, 0), "tail": Vector3(0, -30, 0), "tremble": Vector3(0.6, 0, 0)}
+				_sym(p, "shoulder", Vector3(10, 0, 20))
+				_legs_crouch(p, 0.5)
+		["spitter", "slam"]:
+			if not strike:
+				p = {"lift": Vector3(0, -0.8, 0.8), "torso": Vector3(-10, 0, 0), "neck": Vector3(10, 0, 0), "head": Vector3(24, 0, 0),
+					"jaw": Vector3(-80, 0, 0), "tail": Vector3(10, 0, 0)}
+				_sym(p, "shoulder", Vector3(-10, 0, 10))
+				_legs_crouch(p, 1.0)
+			else:
+				p = {"lift": Vector3(0, -0.2, -2.2), "torso": Vector3(-16, 0, 0), "neck": Vector3(-18, 0, 0), "head": Vector3(-14, 0, 0),
+					"jaw": Vector3(-4, 0, 0), "tail": Vector3(-6, 0, 0)}
+				_sym(p, "shoulder", Vector3(55, 0, 16))
+				_sym(p, "elbow", Vector3(10, 0, 0))
+				_legs_crouch(p, 0.2)
+	return p
 # Signature tail sweep, matched to the kaiju's 360-degree sweep zone: the body coils away,
 # then whips round so the tail lashes the full circle; springs carry the follow-through.
 func _sweep_windup() -> Dictionary:
@@ -394,13 +510,15 @@ func _watch_fight(delta: float) -> void:
 	elif last_state == windup and s != state_names.find("GRAPPLE"):
 		play_strike(kind)
 		if kind == "sweep" or kind == "slam":
-			get_tree().create_timer(0.12).timeout.connect(func(): if is_instance_valid(self): _shake(0.25, 60.0))
+			var amt: float = {"brute": 0.35, "fast": 0.15, "spitter": 0.08}.get(plan, 0.25)
+			get_tree().create_timer(0.12).timeout.connect(func(): if is_instance_valid(self): _shake(amt, 60.0))
 	last_state = s
 
 # ---------------- Poses ----------------
 func _windup_pose(kind: String) -> Dictionary:
-	if staged and kind == "sweep":
-		return _sweep_windup()
+	var sig := _sig_pose(kind, false) if staged else {}
+	if not sig.is_empty():
+		return sig
 	var p := {}
 	match kind:
 		"slam", "pin":
@@ -455,8 +573,9 @@ func _windup_pose(kind: String) -> Dictionary:
 	return p
 
 func _strike_pose(kind: String) -> Dictionary:
-	if staged and kind == "sweep":
-		return _sweep_strike()
+	var sig := _sig_pose(kind, true) if staged else {}
+	if not sig.is_empty():
+		return sig
 	var p := {}
 	match kind:
 		"slam", "pin":
@@ -695,13 +814,12 @@ func _idle(delta: float, free: bool) -> void:
 	if plan == "fast":
 		w.twitch = float(w.twitch) * 1.6
 	if staged:
-		# Titan: mostly slow scans and deep breaths, the occasional roar, no twitching.
-		w = {"look": 2.0, "huff": 1.4, "growl": 0.8, "flex": 0.4, "flick": 0.4, "roar": 0.35}
+		w = IDLE_MIX.get(plan, w)
 	_idle_play(_weighted(w))
 
 func _idle_play(kind: String) -> void:
 	match kind:
-		"look" when staged:
+		"look" when staged and plan in ["armoured", "brute", "aquatic"]:
 			# Slow heavy scan: head leads, neck and torso follow late, a pause at each end.
 			var s := [-1.0, 1.0].pick_random() as float
 			var a := {"head": Vector3(-6, 40.0 * s, 5.0 * s), "neck": Vector3(-2, 22.0 * s, 0), "torso": Vector3(0, 10.0 * s, 0)}
@@ -908,8 +1026,15 @@ func _process(delta: float) -> void:
 		var swing2 := cos(phase + off2)
 		var sh := Vector3(swing2 * float(st.arms) * w - run_s * 30.0 + breath * 2.0 * heave + sin(t * 0.7 + off2) * 2.0 * idle,
 			0, s2 * (2.0 + breath * 1.0 + sway * 0.4 * w * sin(phase) + hurt * 5.0))
+		var el_x := 6.0 + maxf(0.0, swing2) * 12.0 * w + run_s * 25.0
+		if st.get("quad", false):
+			# Front limbs step: the hand lifts and tucks while swinging forward, then plants.
+			var raise2 := pow(maxf(0.0, -sin(phase + off2)), float(st.get("lift_pow", 1.0)))
+			var al := float(st.get("arm_lift", 20.0))
+			sh.x += raise2 * al * 0.5 * w + run_s * 22.0
+			el_x = 4.0 + raise2 * al * w + run_s * 10.0
 		_pose("shoulder" + side, sh, a, delta)
-		_pose("elbow" + side, Vector3(6.0 + maxf(0.0, swing2) * 12.0 * w + run_s * 25.0, 0, 0), a, delta)
+		_pose("elbow" + side, Vector3(el_x, 0, 0), a, delta)
 
 	_track(delta, dead or down or stunned)
 	var head_bob := -dip * 6.0 - bob * 4.0 + breath * 2.0
