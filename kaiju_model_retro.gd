@@ -2,11 +2,13 @@ class_name KaijuRetro
 extends RefCounted
 
 # Direction prototype (stage 1): heavier, blockier, spookier kaiju bodies.
-# Two takes share this file:
+# Three takes share this file:
 #   "bruiser" (brute plan)    - hunched knuckle-walker: huge shoulders and forearms, head sunk
 #                               between them, slab dorsal plates, cold blue glow.
 #   "titan"   (armoured plan) - upright rubber-suit monster: column legs, heavy dragging tail,
 #                               three rows of jagged dorsal plates, hot red seams in the hide.
+#   "reaver"  (aquatic plan)  - crouched hammerhead stalker: one huge solid crescent crest,
+#                               long hooked-claw arms, bent legs, faint yellow cracks.
 # Same contract as KaijuModel.build: body space (feet at y = -7, facing -Z), same rig pivot
 # names and metadata, returns weak-point anchors. Uses KaijuModel's primitive helpers.
 
@@ -16,6 +18,7 @@ static func take_of(plan: String) -> String:
 	match plan:
 		"brute": return "bruiser"
 		"armoured": return "titan"
+		"aquatic": return "reaver"
 	return ""
 
 static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary, plan: String) -> Array:
@@ -23,9 +26,12 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary, plan:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = lseed
 	var pal := _palette(rng, take_of(plan))
-	var spots: Array = _bruiser(body, tail_pivot, g, rng, pal, lseed) if plan == "brute" \
-		else _titan(body, tail_pivot, g, rng, pal, lseed)
-	body.set_meta("mats", [pal.body, pal.belly, pal.dark, pal.plate, pal.spine, pal.bone, pal.fin])
+	var spots: Array
+	match plan:
+		"brute": spots = _bruiser(body, tail_pivot, g, rng, pal, lseed)
+		"aquatic": spots = _reaver(body, tail_pivot, g, rng, pal, lseed)
+		_: spots = _titan(body, tail_pivot, g, rng, pal, lseed)
+	body.set_meta("mats", [pal.body, pal.belly, pal.dark, pal.plate, pal.spine, pal.bone])
 	body.set_meta("eye_mat", pal.eye)
 	body.set_meta("plan", plan)
 	return spots
@@ -125,9 +131,6 @@ static func _bruiser(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: Rando
 		KaijuModel._spike(n_head, head + Vector3(s * hs.x * 0.62, hs.y * 0.55, 0.6),
 			head + Vector3(s * hs.x * 0.95, hs.y * 0.7, 2.4), 0.35, pal.bone)
 	_face(n_head, n_jaw, head, hs, pal, 2, true)
-	# Smaller swept-back fans behind the jaw, so they frame the head without hiding the hump.
-	for s in [-1.0, 1.0]:
-		_fan(n_head, head + Vector3(s * hs.x * 0.5, hs.y * 0.2, hs.z * 0.3), s, 6, 5.6, 10.0, 110.0, 50.0, pal)
 
 	# ---- Dorsal slabs from hump to tail root ----
 	var dr := KaijuModel._frng(lseed, "retro_dorsal")
@@ -240,9 +243,6 @@ static func _titan(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: RandomN
 	KaijuModel._box(n_head, hs, head, Vector3(deg_to_rad(6.0), 0, 0), pal.body)
 	KaijuModel._box(n_head, Vector3(hs.x * 0.7, hs.y * 0.6, hs.z * 0.5), head + Vector3(0, -0.1, -hs.z * 0.6), Vector3(deg_to_rad(8.0), 0, 0), pal.body)
 	_face(n_head, n_jaw, head, hs, pal, 1, false)
-	# Trespasser-style fans: big ribbed fins flaring back and out from each side of the skull.
-	for s in [-1.0, 1.0]:
-		_fan(n_head, head + Vector3(s * hs.x * 0.45, hs.y * 0.3, hs.z * 0.3), s, 7, 6.8, 5.0, 115.0, 28.0, pal)
 	if KaijuModel.has_feature(g, "horns"):
 		for s in [-1.0, 1.0]:
 			KaijuModel._spike(n_head, head + Vector3(s * hs.x * 0.4, hs.y * 0.45, 0.4), head + Vector3(s * hs.x * 0.6, hs.y * 1.2, 2.0), 0.3, pal.bone)
@@ -285,6 +285,131 @@ static func _titan(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: RandomN
 		KaijuModel._anchor(rig["knee_r"], Vector3(2.9, -4.2, -2.2)),
 	]
 
+# ---------------------------------------------------------------- Take C: Reaver
+static func _reaver(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: RandomNumberGenerator,
+		pal: Dictionary, lseed: int) -> Array:
+	var rig := {}
+	var bulk := rng.randf_range(0.95, 1.06)
+	var l := deg_to_rad(rng.randf_range(44.0, 52.0))
+	var up := Vector3(0, cos(l), -sin(l))
+	var front := Vector3(0, -sin(l), -cos(l))
+	var back := -front
+	var tilt := Basis(Vector3.RIGHT, -l)
+	var tlen := 6.2
+	var pelvis := Vector3(0, -1.2, 2.0)
+	var chest := pelvis + up * tlen
+	var n_root := KaijuModel._pivot(body, "root", pelvis, rig)
+	var n_torso := KaijuModel._pivot(n_root, "torso", pelvis, rig)
+
+	# Narrow waist widening into a huge hunched shoulder wedge.
+	KaijuModel._box(n_torso, Vector3(4.6, 3.8, 4.0) * bulk, pelvis + up * 1.4, Vector3.ZERO, pal.body, tilt)
+	KaijuModel._box(n_torso, Vector3(6.4, 3.6, 4.8) * bulk, pelvis + up * 3.8, Vector3.ZERO, pal.body, tilt)
+	KaijuModel._box(n_torso, Vector3(8.6, 3.0, 5.4) * bulk, chest - up * 0.9, Vector3.ZERO, pal.body, tilt)
+	KaijuModel._box(n_torso, Vector3(5.0, 2.6, 3.0) * bulk, chest - up * 0.4 + back * 2.6 * bulk, Vector3.ZERO, pal.dark, tilt)
+	KaijuModel._box(n_torso, Vector3(3.4, 4.4, 0.8), pelvis + up * 2.4 + front * 2.1 * bulk, Vector3.ZERO, pal.belly, tilt)
+	_lumps(n_torso, KaijuModel._frng(lseed, "retro_lumps"), pelvis, up, tlen, 2.8 * bulk, tilt, pal, 16)
+	# Knobbly ridge down the spine rather than tall plates, so the crest owns the silhouette.
+	var dr := KaijuModel._frng(lseed, "retro_dorsal")
+	for i in 7:
+		var c := pelvis + up * tlen * (0.1 + i * 0.13) + back * 2.5 * bulk
+		var k := dr.randf_range(0.7, 1.2)
+		KaijuModel._box(n_torso, Vector3(1.0, 0.9, 1.2) * k, c, Vector3.ZERO, pal.spine,
+			tilt * Basis(Vector3.RIGHT, deg_to_rad(-25.0 + dr.randf_range(-10, 10))))
+
+	# Faint yellow cracks scattered over the shoulders and back.
+	var cr := KaijuModel._frng(lseed, "retro_cracks")
+	var faces := [[front, Vector3.RIGHT, 2.4, 2.5], [Vector3.LEFT, front, 3.2, 1.8],
+		[Vector3.RIGHT, front, 3.2, 1.8], [back, Vector3.RIGHT, 2.4, 2.5]]
+	for i in 10:
+		var f: Array = faces[cr.randi() % faces.size()]
+		var nrm: Vector3 = f[0]
+		var lat: Vector3 = f[1]
+		var start := pelvis + up * cr.randf_range(2.6, 4.8) + nrm * (float(f[2]) * bulk + 0.04) \
+			+ lat * cr.randf_range(-float(f[3]), float(f[3])) * bulk
+		var dir := (up * (1.0 if cr.randf() < 0.5 else -1.0) + lat * cr.randf_range(-0.5, 0.5)).normalized()
+		_crack(n_torso, start, dir, lat, 3, 0.7, cr, pal.glow)
+
+	# ---- Legs: crouched and digitigrade, coiled to spring ----
+	for s in [-1.0, 1.0]:
+		var side := "_l" if s < 0.0 else "_r"
+		var hip := Vector3(s * 2.4, -1.6, 2.0)
+		var knee := Vector3(s * 3.4, -3.2, -0.6)
+		var ankle := Vector3(s * 3.3, -5.4, 1.8)
+		var foot := Vector3(s * 3.3, GROUND + 0.55, 0.8)
+		var hp := KaijuModel._pivot(n_root, "hip" + side, hip, rig)
+		_blk(hp, hip, knee, 3.0 * bulk, 3.3 * bulk, pal.body)
+		var kp := KaijuModel._pivot(hp, "knee" + side, knee, rig)
+		_blk(kp, knee, ankle, 2.2 * bulk, 2.4 * bulk, pal.dark)
+		_crack(kp, knee.lerp(ankle, 0.2) + Vector3(s * 1.15 * bulk, 0, 0), (ankle - knee).normalized(), Vector3.FORWARD, 2, 0.8, cr, pal.glow)
+		var ap := KaijuModel._pivot(kp, "ankle" + side, ankle, rig)
+		_blk(ap, ankle, foot, 1.8 * bulk, 2.0 * bulk, pal.dark)
+		var fp := KaijuModel._pivot(ap, "foot" + side, foot + Vector3(0, -0.5, 0), rig)
+		KaijuModel._box(fp, Vector3(3.0, 1.0, 3.8), foot + Vector3(0, -0.1, -0.8), Vector3.ZERO, pal.dark)
+		for t in 3:
+			_hook(fp, foot + Vector3((t - 1.0) * 0.9, 0.1, -2.6), Vector3.FORWARD, 1.6, 0.32, pal.bone)
+
+	# ---- Arms: long, heavy, planted forward on big hooked claws ----
+	var shoulders: Array = []
+	var sh_p: Array = []
+	for s in [-1.0, 1.0]:
+		var side := "_l" if s < 0.0 else "_r"
+		var sh := chest - up * 0.5 + Vector3(s * 4.2 * bulk, 0.2, 0)
+		var el := sh + Vector3(s * 3.4, -2.4, -0.9)
+		var hd := Vector3(s * 4.4 * bulk, GROUND + 1.2, el.z - 3.2)
+		var shp := KaijuModel._pivot(n_torso, "shoulder" + side, sh, rig)
+		var elp := KaijuModel._pivot(shp, "elbow" + side, el, rig)
+		sh_p.append(shp)
+		shoulders.append(sh)
+		KaijuModel._box(shp, Vector3(3.4, 3.2, 3.6) * bulk, sh, Vector3.ZERO, pal.body)
+		for i in 2:
+			KaijuModel._box(shp, Vector3(3.6 - i * 0.6, 0.6, 3.8 - i * 0.5), sh + Vector3(s * (0.5 + i * 0.6), 1.5 - i * 0.6, 0),
+				Vector3(0, 0, s * deg_to_rad(-22.0 - i * 14.0)), pal.plate)
+		_blk(shp, sh, el, 2.6 * bulk, 2.8 * bulk, pal.body)
+		_blk(elp, el, el.lerp(hd, 0.55), 2.7 * bulk, 2.8 * bulk, pal.dark)
+		_blk(elp, el.lerp(hd, 0.5), hd, 2.0 * bulk, 2.1 * bulk, pal.dark)
+		_crack(elp, el.lerp(hd, 0.15) + Vector3(s * 1.25 * bulk, 0, 0), (hd - el).normalized(), Vector3.UP, 3, 0.8, cr, pal.glow)
+		KaijuModel._box(elp, Vector3(2.6, 1.6, 2.4), hd, Vector3.ZERO, pal.dark)
+		for k in 3:
+			_hook(elp, hd + Vector3((k - 1.0) * 0.85, 0.2, -1.0), Vector3(s * (k - 1.0) * 0.25, 0, -1).normalized(), 2.6, 0.42, pal.bone)
+
+	# ---- Neck and head: slung low and forward of the shoulders ----
+	var head := chest + Vector3(0, 0.4, -4.5)
+	var hs := Vector3(2.8, 2.1, 3.8) * rng.randf_range(0.95, 1.05)
+	var n_neck := KaijuModel._pivot(n_torso, "neck", chest, rig)
+	var n_head := KaijuModel._pivot(n_neck, "head", head, rig)
+	var n_jaw := KaijuModel._pivot(n_head, "jaw", head + Vector3(0, -hs.y * 0.4, hs.z * 0.35), rig)
+	_blk(n_neck, chest, head + Vector3(0, 0, 1.2), 3.8, 3.6, pal.body)
+	KaijuModel._box(n_head, hs, head, Vector3(deg_to_rad(8.0), 0, 0), pal.body)
+	KaijuModel._box(n_head, Vector3(hs.x * 0.75, hs.y * 0.55, hs.z * 0.45), head + Vector3(0, -0.2, -hs.z * 0.6), Vector3(deg_to_rad(10.0), 0, 0), pal.body)
+	_face(n_head, n_jaw, head, hs, pal, 1, false)
+	for s in [-1.0, 1.0]:
+		var hb := head + Vector3(s * hs.x * 0.22, hs.y * 0.5, -hs.z * 0.25)
+		KaijuModel._spike(n_head, hb, hb + Vector3(s * 0.2, 1.1, 0.5), 0.3, pal.bone)
+	# The hammerhead crest: one solid crescent standing up behind the skull, tips swept up and out.
+	var cb := Basis(Vector3.RIGHT, deg_to_rad(28.0))
+	var cbase := head + Vector3(0, hs.y * 0.4, hs.z * 0.45)
+	var cw := hs.x * 2.6
+	_crest(n_head, cbase, cb, cw, 6.4, 0.8, 3.2, 0.6, pal.body)
+	_crest(n_head, cbase + cb * Vector3(0, -0.15, 0.35), cb, cw * 0.95, 6.0, 0.9, 3.1, 0.4, pal.dark)
+	for s in [-1.0, 1.0]:
+		var p := cbase + cb * Vector3(s * cw * 0.45, 0.6, -0.34)
+		_crack(n_head, p, cb * Vector3(s * 0.6, 0.8, 0).normalized(), cb * Vector3(-0.8, 0.6, 0), 3, 0.7, cr, pal.glow)
+
+	# ---- Tail ----
+	var tsegs := _tail(tail_pivot, rig, Vector3(0, -1.2, 3.6), 3, 9.0, 2.4, 0.9, pal, KaijuModel.has_feature(g, "club"))
+
+	rig["tail"] = tsegs
+	body.set_meta("mouth", head + Vector3(0, -hs.y * 0.3, -hs.z * 0.85))
+	body.set_meta("rig", rig)
+	return [
+		KaijuModel._anchor(n_head, head + Vector3(0, hs.y * 0.55, -hs.z * 0.2)),
+		KaijuModel._anchor(n_torso, pelvis + up * tlen * 0.6 + front * 2.8),
+		KaijuModel._anchor(sh_p[0], shoulders[0] + Vector3(-2.0, -1.4, 0)),
+		KaijuModel._anchor(sh_p[1], shoulders[1] + Vector3(2.0, -1.4, 0)),
+		KaijuModel._anchor(tsegs[0], Vector3(0, 2.0, 0.8)),
+		KaijuModel._anchor(n_neck, chest + Vector3(-2.0, 0.0, -1.2)),     # gills
+	]
+
 # ---------------------------------------------------------------- Shared parts
 # Small, deep-set glowing eyes (several per side for the bruiser), a low brow line,
 # and a heavy underbite jaw with tusks. No big cartoon brow.
@@ -311,37 +436,59 @@ static func _face(n_head: Node3D, n_jaw: Node3D, c: Vector3, hs: Vector3, pal: D
 			var b := c + Vector3(s * hs.x * 0.5, -hs.y * 0.5, -hs.z * 0.5)
 			KaijuModel._spike(n_jaw, b, b + Vector3(s * 0.3, 1.5, -0.4), 0.3, pal.bone)
 
-# Fan fin: bone ribs radiating from one base point, back and up-and-out to side s, with
-# webbing panels between them. Ribs sweep from a_min (straight back) to a_max (flared out);
-# tilt raises the flare direction from sideways (0) toward straight up (90), so the fan
-# stands up like a sail instead of lying flat. The flared ribs are shortest, like a hand fan.
-static func _fan(parent: Node3D, base: Vector3, s: float, ribs: int, length: float,
-		a_min: float, a_max: float, tilt: float, pal: Dictionary) -> void:
-	var flare := Vector3(s * cos(deg_to_rad(tilt)), sin(deg_to_rad(tilt)), 0.0)
-	var dirs: Array = []
-	var lens: Array = []
-	for i in ribs:
-		var a := deg_to_rad(lerpf(a_min, a_max, float(i) / (ribs - 1)))
-		dirs.append((Vector3.BACK * cos(a) + flare * sin(a)).normalized())
-		lens.append(length * (1.0 - 0.4 * pow(float(i) / (ribs - 1), 1.5)))
-	for i in ribs:
-		var d: Vector3 = dirs[i]
-		var ln: float = lens[i]
-		KaijuModel._limb(parent, base, base + d * ln * 0.85, 0.24, pal.bone)
-		KaijuModel._spike(parent, base + d * ln * 0.8, base + d * ln * 1.12, 0.26, pal.bone)
-		if i == ribs - 1:
-			continue
-		var d2: Vector3 = dirs[i + 1]
-		var ln2: float = minf(ln, lens[i + 1])
-		var y := (d + d2).normalized()
-		var x := d.cross(d2).normalized()
-		var z := x.cross(y)
-		var width := (d - d2).length() * ln2
-		# Web panel widens toward the rim: two stacked slabs.
-		KaijuModel._box(parent, Vector3(0.22, ln2 * 0.45, width * 0.3), base + y * ln2 * 0.25, Vector3.ZERO, pal.fin, Basis(x, y, z))
-		KaijuModel._box(parent, Vector3(0.22, ln2 * 0.5, width * 0.72), base + y * ln2 * 0.66, Vector3.ZERO, pal.fin, Basis(x, y, z))
-	# Glowing slit along the fan root.
-	_seam(parent, base + dirs[ribs / 2] * 0.8, Vector3(0.3, 1.4, 0.3), KaijuModel._basis_along(dirs[ribs / 2]), pal.glow)
+# Crescent plate extruded from a 2D outline in its own X-Y plane: the bottom edge sags by
+# `sag` at the centre and rises to `tips` at x = +-w; the concave top edge sits `depth` above
+# it in the middle and meets it at the tips, so they come to points.
+static func _crest(parent: Node3D, pos: Vector3, basis: Basis, w: float, tips: float, sag: float,
+		depth: float, thick: float, mat: Material) -> void:
+	var n := 12
+	var outline := PackedVector2Array()
+	for i in n + 1:
+		var u := -1.0 + 2.0 * i / n
+		outline.append(Vector2(w * u, tips * pow(u, 4) - sag * (1.0 - u * u)))
+	for i in range(n - 1, 0, -1):
+		var u := -1.0 + 2.0 * i / n
+		var yb := tips * pow(u, 4) - sag * (1.0 - u * u)
+		outline.append(Vector2(w * u, yb + depth * pow(1.0 - u * u, 0.7)))
+	var tris := Geometry2D.triangulate_polygon(outline)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var hz := thick * 0.5
+	for z in [-hz, hz]:
+		for k in range(0, tris.size(), 3):
+			var a := outline[tris[k]]
+			var b := outline[tris[k + 1]]
+			var c := outline[tris[k + 2]]
+			_tri2(st, Vector3(a.x, a.y, z), Vector3(b.x, b.y, z), Vector3(c.x, c.y, z))
+	for i in outline.size():
+		var p := outline[i]
+		var q := outline[(i + 1) % outline.size()]
+		_tri2(st, Vector3(p.x, p.y, -hz), Vector3(q.x, q.y, -hz), Vector3(q.x, q.y, hz))
+		_tri2(st, Vector3(p.x, p.y, -hz), Vector3(q.x, q.y, hz), Vector3(p.x, p.y, hz))
+	st.generate_normals()
+	KaijuModel._add(parent, st.commit(), mat, pos, basis)
+
+# Both windings, so the plate renders whichever way the outline was triangulated.
+static func _tri2(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	for v in [a, b, c, a, c, b]:
+		st.add_vertex(v)
+
+# Hooked claw: a short shaft along fwd that bends down into a point.
+static func _hook(parent: Node3D, base: Vector3, fwd: Vector3, length: float, r: float, mat: Material) -> void:
+	var mid := base + fwd * length * 0.55 + Vector3(0, length * 0.18, 0)
+	KaijuModel._limb(parent, base, mid, r, mat)
+	KaijuModel._spike(parent, mid, mid + fwd * length * 0.3 + Vector3(0, -length * 0.6, 0), r * 1.05, mat)
+
+# Thin glowing crack: a few jittered segments from start along dir, wandering along side.
+static func _crack(parent: Node3D, start: Vector3, dir: Vector3, side: Vector3, segs: int, seg_len: float,
+		r: RandomNumberGenerator, mat: Material) -> void:
+	var p := start
+	for i in segs:
+		var q := p + dir * seg_len + side * r.randf_range(-0.6, 0.6) * seg_len
+		KaijuModel._box(parent, Vector3(0.1, (q - p).length() + 0.1, 0.1), (p + q) * 0.5, Vector3.ZERO, mat,
+			KaijuModel._basis_along(q - p))
+		p = q
 
 # Jagged slab plate: a tall thin box plus a spike tip, leaning back along the spine.
 static func _plate(parent: Node3D, c: Vector3, h: float, out: Vector3, tilt: Basis, row: int,
@@ -397,13 +544,21 @@ static func _tail(tail_pivot: Node3D, rig: Dictionary, root: Vector3, n: int, le
 			KaijuModel._spike(segs[n - 1], tip + Vector3(s * r1, 0, 0), tip + Vector3(s * (r1 + 1.4), 0.3, 0.4), 0.35, pal.bone)
 	return segs
 
-# Darker, dirtier hides than the current set. Bruiser glows cold kaiju-blue, titan glows red-hot.
+# Darker, dirtier hides than the current set; each take has its own glow colour.
 static func _palette(rng: RandomNumberGenerator, take: String) -> Dictionary:
-	var h := rng.randf_range(0.22, 0.34) if take == "bruiser" else rng.randf_range(0.02, 0.08)
-	var s := rng.randf_range(0.16, 0.28) if take == "bruiser" else rng.randf_range(0.10, 0.22)
+	# [hue range, saturation range, glow, eye, glow energy]
+	var looks := {
+		"bruiser": [Vector2(0.22, 0.34), Vector2(0.16, 0.28), Color(0.25, 0.85, 1.0), Color(0.15, 0.75, 1.0), 2.4],
+		"titan": [Vector2(0.02, 0.08), Vector2(0.10, 0.22), Color(1.0, 0.25, 0.06), Color(1.0, 0.18, 0.04), 2.4],
+		# Wet slate grey with faint sickly-yellow cracks, like old lava under the hide.
+		"reaver": [Vector2(0.52, 0.6), Vector2(0.04, 0.10), Color(0.95, 0.75, 0.3), Color(1.0, 0.6, 0.1), 0.8],
+	}
+	var lk: Array = looks.get(take, looks.titan)
+	var h := rng.randf_range(lk[0].x, lk[0].y)
+	var s := rng.randf_range(lk[1].x, lk[1].y)
 	var v := rng.randf_range(0.13, 0.19)
-	var glow_c := Color(0.25, 0.85, 1.0) if take == "bruiser" else Color(1.0, 0.25, 0.06)
-	var eye_c := Color(0.15, 0.75, 1.0) if take == "bruiser" else Color(1.0, 0.18, 0.04)
+	var glow_c: Color = lk[2]
+	var eye_c: Color = lk[3]
 	var grime := {"blotch": 0.45, "rim_strength": 0.18}
 	return {
 		"body": KaijuModel._mat(Color.from_hsv(h, s, v), grime),
@@ -412,9 +567,6 @@ static func _palette(rng: RandomNumberGenerator, take: String) -> Dictionary:
 		"plate": KaijuModel._mat(Color.from_hsv(h + 0.05, s * 0.5, v * 1.9), grime),
 		"spine": KaijuModel._mat(Color.from_hsv(h, s * 0.4, v * 1.3), grime),
 		"bone": KaijuModel._mat(Color.from_hsv(0.11, 0.18, 0.55), grime),
-		# Fan membrane: a touch of the glow colour bleeding through, so fins read against fog.
-		"fin": KaijuModel._mat(Color.from_hsv(h, s * 0.8, v * 1.2).lerp(glow_c, 0.08),
-			{"blotch": 0.55, "rim_strength": 0.5, "rim_color": glow_c, "emission_color": glow_c, "emission_energy": 0.15}),
-		"glow": KaijuModel._mat(glow_c * 0.4, {"emission_color": glow_c, "emission_energy": 2.4, "rim_strength": 0.0, "blotch": 0.0}),
+		"glow": KaijuModel._mat(glow_c * 0.4, {"emission_color": glow_c, "emission_energy": lk[4], "rim_strength": 0.0, "blotch": 0.0}),
 		"eye": KaijuModel._mat(eye_c * 0.4, {"emission_color": eye_c, "emission_energy": 3.0, "rim_strength": 0.0, "blotch": 0.0}),
 	}
