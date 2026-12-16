@@ -462,10 +462,13 @@ func _move(delta: float) -> void:
 		hv = dyn.hvel + dyn.knock
 	else:
 		hv = dyn.drive(direction * move_speed, delta)
-		if overload_active and instability > 40.0:
-			var jitter := (instability - 40.0) / 60.0 * 4.0
-			velocity.x += randf_range(-1.0, 1.0) * jitter
-			velocity.z += randf_range(-1.0, 1.0) * jitter
+	velocity.x = hv.x
+	velocity.z = hv.z
+	if overload_active and instability > 40.0 and not melee.charging_now() and dash_timer <= 0.0:
+		# An unstable reactor makes the controls twitchy
+		var jitter := (instability - 40.0) / 60.0 * 4.0
+		velocity.x += randf_range(-1.0, 1.0) * jitter
+		velocity.z += randf_range(-1.0, 1.0) * jitter
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
