@@ -338,30 +338,32 @@ func _beam_damage() -> void:
 			return
 
 func _build_beam() -> void:
-	var shell := _industrial_material(Color(0.15, 0.72, 0.88), 0.15, Color(0.1, 0.8, 1.0))
+	var shell := _industrial_material(Color(0.15, 0.72, 0.88), 0.08, Color(0.1, 0.8, 1.0))
 	shell.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	shell.albedo_color = Color(0.15, 0.72, 0.88, 0.34)
+	shell.albedo_color = Color(0.15, 0.72, 0.88, 0.12)
+	shell.emission_energy_multiplier = 0.55
 
 	beam = MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 1.15
-	cyl.bottom_radius = 1.15
+	cyl.top_radius = 0.58
+	cyl.bottom_radius = 0.58
 	cyl.height = 62.0
 	cyl.radial_segments = 12
 	beam.mesh = cyl
 	beam.material_override = shell
 	beam.rotation_degrees = Vector3(90, 0, 0)
-	beam.position = Vector3(0, -1.4, -32)
+	beam.position = Vector3(0, -1.4, -39)
 	beam.visible = false
 	player.camera.add_child(beam)
 	var core := MeshInstance3D.new()
 	var core_mesh := CylinderMesh.new()
-	core_mesh.top_radius = 0.46
-	core_mesh.bottom_radius = 0.46
+	core_mesh.top_radius = 0.19
+	core_mesh.bottom_radius = 0.19
 	core_mesh.height = 62.0
 	core_mesh.radial_segments = 8
 	core.mesh = core_mesh
 	core.material_override = _industrial_material(Color(0.75, 0.98, 1.0), 0.0, Color(0.55, 0.95, 1.0))
+	(core.material_override as StandardMaterial3D).emission_energy_multiplier = 0.9
 	core.rotation_degrees = Vector3(90, 0, 0)
 	beam.add_child(core)
 	_add_box(Vector3(-0.8, -1.5, -5.0), Vector3(1.1, 1.0, 4.2), Color(0.12, 0.16, 0.19))
@@ -879,7 +881,7 @@ func _physics_process(delta: float) -> void:
 			player._spend(BEAM_CHARGE_DRAIN * delta, true)
 			var pulse := 1.0 + 0.15 * sin(Time.get_ticks_msec() * 0.03)
 			orb.scale = Vector3.ONE * lerpf(0.3, 2.35, 1.0 - spec_t / BEAM_CHARGE) * pulse
-			player.add_trauma(delta * 0.6)
+			player.add_trauma(delta * 0.35)
 			if float(player.stun_timer) > 0.0:
 				_end_laser()
 			elif spec_t <= 0.0:
@@ -890,13 +892,13 @@ func _physics_process(delta: float) -> void:
 				beam.visible = true
 				if beam_sheath:
 					beam_sheath.visible = true
-				player.add_trauma(0.85)
+				player.add_trauma(0.3)
 		"firing":
 			spec_t -= delta
 			tick_t -= delta
 			player._spend(BEAM_FIRE_DRAIN * delta, true)
-			player.add_trauma(delta * 1.8)
-			var w := 1.0 + randf() * 0.35
+			player.add_trauma(delta * 0.5)
+			var w := 0.94 + randf() * 0.12
 			beam.scale = Vector3(w, 1.0, w)
 			if beam_sheath:
 				var sw := 1.0 + randf() * 0.5
