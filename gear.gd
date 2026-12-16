@@ -194,6 +194,7 @@ func use_weapon(side: String) -> void:
 func side_mult(side: String) -> float:
 	var w := _weapon(side)
 	var p: Pilot = player.crew.pilot_for_side(side)
+e	var p: Pilot = player.crew.pilot_for_side(side)
 	var m := 1.0
 	if p != null:
 		m = 0.95 + 0.2 * p.weapon_skill(w) / 100.0
