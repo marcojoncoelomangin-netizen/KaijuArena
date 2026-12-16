@@ -12,6 +12,9 @@ extends RefCounted
 
 const GROUND := -7.0
 const SHADER := preload("res://kaiju_psx.gdshader")
+# Stage-1 redesign prototype: brute and armoured plans use KaijuRetro's heavier bodies.
+# Set false to compare with the original builder.
+const RETRO_PROTOTYPE := true
 
 # Species -> body plan. Plans set the silhouette; abilities and mutations add features on top.
 const PLAN_OF := {
@@ -100,8 +103,10 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary) -> Ar
 		c.queue_free()
 		tail_pivot.remove_child(c)
 
-	var lseed := look_seed(g)
 	var plan := plan_of(g)
+	if RETRO_PROTOTYPE and KaijuRetro.take_of(plan) != "":
+		return KaijuRetro.build(body, tail_pivot, g, plan)
+	var lseed := look_seed(g)
 	var pl: Dictionary = PLANS[plan]
 	var muts: Array = g.get("mutations", [])
 	var rng := RandomNumberGenerator.new()
