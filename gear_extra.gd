@@ -249,6 +249,21 @@ func _rivet(parent: Node3D, pos: Vector3, radius := 0.11) -> void:
 	bolt.position = pos
 	parent.add_child(bolt)
 
+func _detail_cylinder(parent: Node3D, pos: Vector3, top_radius: float, bottom_radius: float,
+		height: float, color: Color) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = top_radius
+	cylinder.bottom_radius = bottom_radius
+	cylinder.height = height
+	cylinder.radial_segments = 10
+	part.mesh = cylinder
+	part.material_override = _industrial_material(color, 0.58)
+	part.rotation_degrees.x = 90.0
+	part.position = pos
+	parent.add_child(part)
+	return part
+
 func _dress_weapon(parent: Node3D, id: String, size: Vector3) -> void:
 	var width: float = maxf(size.x, 0.8)
 	var height: float = maxf(size.y, 0.65)
@@ -273,6 +288,42 @@ func _dress_weapon(parent: Node3D, id: String, size: Vector3) -> void:
 	for i in range(4):
 		_detail_box(parent, Vector3(width * 0.2, -height * 0.5 - 0.08, -length * 0.25 - i * 0.18),
 			Vector3(width * 0.32, 0.07, 0.09), Color(0.09, 0.1, 0.09))
+	match id:
+		"chainfist":
+			for i in range(4):
+				var z := -length * 0.18 - i * 0.34
+				_detail_box(parent, Vector3(0, height * 0.1, z), Vector3(width * 0.82, 0.18, 0.13), Color(0.72, 0.47, 0.16))
+				_rivet(parent, Vector3(-width * 0.43, height * 0.1, z), 0.1)
+				_rivet(parent, Vector3(width * 0.43, height * 0.1, z), 0.1)
+		"arcwhip":
+			_detail_box(parent, Vector3(-width * 0.8, 0, -length * 0.1), Vector3(0.55, 0.75, 1.1), Color(0.38, 0.32, 0.23))
+			_detail_cylinder(parent, Vector3(0, 0.5, -length * 0.15), 0.44, 0.44, 0.5, Color(0.62, 0.48, 0.24))
+			_detail_cylinder(parent, Vector3(0, 0.5, -length * 0.15), 0.27, 0.27, 0.58, Color(0.1, 0.12, 0.12))
+			for z in [-length * 0.55, -length * 0.7, -length * 0.85]:
+				_detail_box(parent, Vector3(0, 0.46, z), Vector3(width * 0.9, 0.12, 0.14), Color(0.7, 0.52, 0.23))
+		"rocketfist":
+			for x in [-width * 0.32, width * 0.32]:
+				_detail_cylinder(parent, Vector3(x, -height * 0.16, length * 0.5), 0.24, 0.38, 1.0, Color(0.1, 0.12, 0.12))
+				_detail_box(parent, Vector3(x * 1.6, 0, length * 0.2), Vector3(0.24, height * 0.8, 1.0), Color(0.76, 0.4, 0.13))
+			_detail_box(parent, Vector3(0, height * 0.48, -length * 0.43), Vector3(width * 0.86, 0.16, 0.32), Color(0.88, 0.56, 0.17))
+		"harpoon":
+			_detail_cylinder(parent, Vector3(0, 0.18, -length * 0.62), 0.08, 0.58, 1.65, Color(0.7, 0.67, 0.55))
+			_detail_cylinder(parent, Vector3(0, 0.18, 0.5), 0.54, 0.54, 0.42, Color(0.15, 0.17, 0.16))
+			for z in [-0.5, -1.2, -1.9, -2.6]:
+				_detail_box(parent, Vector3(0.46, 0.24, z), Vector3(0.18, 0.12, 0.42), Color(0.82, 0.52, 0.16))
+		"shield":
+			_detail_box(parent, Vector3(0, 0, -size.z * 0.58), Vector3(size.x * 0.76, size.y * 0.65, 0.16), Color(0.16, 0.19, 0.19))
+			_detail_box(parent, Vector3(-size.x * 0.42, 0, -size.z * 0.55), Vector3(0.16, size.y * 0.88, 0.26), Color(0.7, 0.4, 0.13))
+			_detail_box(parent, Vector3(size.x * 0.42, 0, -size.z * 0.55), Vector3(0.16, size.y * 0.88, 0.26), Color(0.68, 0.62, 0.43))
+		"piledriver":
+			for x in [-width * 0.34, width * 0.34]:
+				_detail_cylinder(parent, Vector3(x, -0.15, -length * 0.18), 0.2, 0.2, length * 0.72, Color(0.72, 0.58, 0.34))
+				_detail_box(parent, Vector3(x, 0.2, -length * 0.55), Vector3(0.3, height * 0.7, 0.18), Color(0.16, 0.18, 0.17))
+			_detail_box(parent, Vector3(0, -height * 0.49, -length * 0.58), Vector3(width * 0.9, 0.2, 0.7), Color(0.68, 0.4, 0.12))
+		"drill":
+			_detail_cylinder(parent, Vector3(0, 0, -length * 0.66), 0.08, width * 0.44, 1.9, Color(0.72, 0.62, 0.42))
+			for z in [-length * 0.25, -length * 0.38, -length * 0.51]:
+				_detail_box(parent, Vector3(0, 0, z), Vector3(width * 1.12, height * 0.1, 0.1), Color(0.09, 0.11, 0.1))
 
 func _build_special_mount(id: String) -> void:
 	var colors := {"winch": Color(0.54, 0.35, 0.12), "pulse": Color(0.2, 0.35, 0.4),
