@@ -4,16 +4,17 @@ extends Node3D
 # Run: godot --path . res://kaiju_lineup.tscn -- --out=/tmp/shots
 # Each entry is [species, look_seed, x offset]. Rest pose only (no animator).
 const LINEUP := [
-	["stalker", 303, -33.0],
-	["colossus", 202, -11.0],
-	["brute", 101, 11.0],
-	["leviathan", 404, 33.0],
+	["stalker", 303, -48.0],
+	["leviathan", 404, -24.0],
+	["spitter", 505, 0.0],
+	["brute", 101, 24.0],
+	["colossus", 202, 48.0],
 ]
 
 # Camera shots: [name, eye, target]
 const SHOTS := [
-	["lineup", Vector3(0, 14, -100), Vector3(0, 10, 0)],
-	["lineup_34", Vector3(-64, 20, -76), Vector3(0, 10, 0)],
+	["lineup", Vector3(0, 16, -128), Vector3(0, 10, 0)],
+	["lineup_34", Vector3(-80, 22, -98), Vector3(0, 10, 0)],
 ]
 
 var cam: Camera3D
@@ -87,8 +88,11 @@ func _capture() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var shots: Array = SHOTS
 	if _arg("only", "") != "":
-		shots = [["front", Vector3(0, 13, -46), Vector3(0, 10, 0)], ["34", Vector3(-34, 16, -34), Vector3(0, 10, 0)],
-			["side", Vector3(-48, 12, 3), Vector3(0, 10, 3)]]
+		# --zoom=0.6 pulls the close-up cameras in for smaller kaiju.
+		var z := float(_arg("zoom", "1.0"))
+		var t := Vector3(0, 10.0 * z, 0)
+		shots = [["front", t + Vector3(0, 3, -46) * z, t], ["34", t + Vector3(-34, 6, -34) * z, t],
+			["side", t + Vector3(-48, 2, 3) * z, t + Vector3(0, 0, 3)]]
 	for s in shots:
 		cam.position = s[1]
 		cam.look_at(s[2])
