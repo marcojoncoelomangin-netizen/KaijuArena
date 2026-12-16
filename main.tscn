@@ -2,11 +2,12 @@
 
 [ext_resource type="Shader" uid="uid://dtc2n4au6kjr1" path="res://water.gdshader" id="1_h2yge"]
 [ext_resource type="PackedScene" uid="uid://70d7jfs7wi2" path="res://jaeger_1.tscn" id="1_ig7tw"]
-[ext_resource type="PackedScene" uid="uid://cnhnh2ayofa10" path="res://kaiju_1.tscn" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://lsg5g4th6c64" path="res://kaiju_1.tscn" id="2_0xm2m"]
 [ext_resource type="PackedScene" uid="uid://blmbufxqvb7uh" path="res://hud.tscn" id="4_1bvp3"]
 [ext_resource type="PackedScene" uid="uid://brm2m16fnuya" path="res://searocks/Rock1.glb" id="5_7mycd"]
 [ext_resource type="PackedScene" uid="uid://ba24yoafypk8q" path="res://searocks/Rock2.glb" id="6_272bh"]
 [ext_resource type="PackedScene" uid="uid://loooybixwu3b" path="res://searocks/Rock3.glb" id="7_272bh"]
+[ext_resource type="Script" uid="uid://cbkw5sehdb7yx" path="res://map_loader.gd" id="8_5vw27"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_640wx"]
 sky_energy_multiplier = 0.3
@@ -101,9 +102,78 @@ shape = SubResource("BoxShape3D_7mycd")
 
 [node name="Jaeger1" parent="." unique_id=1167119658 instance=ExtResource("1_ig7tw")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 20)
+speed = null
+gravity = null
+mouse_sensitivity = null
+max_health = null
+punch_damage = null
+punch_cooldown = null
+block_damage_multiplier = null
+block_speed_multiplier = null
+blocked_sweep_stun = null
+max_stamina = null
+stamina_regen = null
+stamina_regen_delay = null
+block_drain = null
+block_hit_cost = null
+min_stamina_to_block = null
+guard_break_stun = null
+dash_cost = null
+dash_speed = null
+dash_time = null
+dash_cooldown = null
+evade_window = null
+evade_damage_multiplier = null
+bob_frequency = null
+bob_amplitude = null
+shake_decay = null
+max_shake_offset = null
+max_shake_rotation = null
+flood_night_energy = null
+flood_dusk_energy = null
+flood_day_energy = null
+flood_range = null
+flood_angle = null
+flood_offset_x = null
+flood_offset_y = null
+flood_pitch_down = null
 
 [node name="Kaiju_1" parent="." unique_id=2021708805 instance=ExtResource("2_0xm2m")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -30)
+speed = null
+run_speed = null
+acceleration = null
+turn_speed = null
+gravity = null
+stride = null
+attack_range = null
+attack_damage = null
+windup_time = null
+recover_time = null
+sweep_range = null
+sweep_damage = null
+sweep_windup_time = null
+sweep_recover_time = null
+charge_min = null
+charge_max = null
+charge_speed = null
+charge_damage = null
+charge_windup = null
+charge_recover = null
+charge_hit_range = null
+spit_min = null
+spit_max = null
+spit_damage = null
+spit_speed = null
+spit_windup = null
+spit_recover = null
+spit_hit_radius = null
+attack_cooldown = null
+retreat_time = null
+retreat_cooldown = null
+boat_notice_range = null
+territory_radius = null
+show_name_tag = null
 
 [node name="Hud" parent="." unique_id=314676486 instance=ExtResource("4_1bvp3")]
 
@@ -120,3 +190,6 @@ transform = Transform3D(0.9577997, 0, -1.7557391, 0, 2, 0, 1.7557391, 0, 0.95779
 
 [node name="Rock4" parent="Rocks" unique_id=968374836 instance=ExtResource("7_272bh")]
 transform = Transform3D(-2.0086613, 0.020998508, -2.228192, -0.0003201142, 2.9998646, 0.028559323, 2.228291, 0.019359747, -2.008568, -28.635, -20.45948, 52.58572)
+
+[node name="MapLoader" type="Node3D" parent="." unique_id=1281634799]
+script = ExtResource("8_5vw27")

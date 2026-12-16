@@ -119,6 +119,7 @@ func _build_rig() -> void:
 	rig.add_child(model)
 	model.position = ground + Vector3(0, HANG_HEIGHT, 0)
 	model.rotation.y = player.rotation.y
+	model.visible = false # The player is inside the Jaeger; the exterior mesh must not clip through the view.
 
 	for i in 2:
 		var h := _make_heli()
@@ -224,6 +225,7 @@ func _cine_step() -> void:
 	model.position = ground + Vector3(0, y, 0)
 	model.rotation.z = sin(cine_t * 1.7) * 0.05 * (1.0 - u)
 
+<<<<<<< Updated upstream
 	var rel := maxf(cine_t - (FLY_IN + LOWER), 0.0)               # after the drop: helicopters leave
 	var approach := 1.0 - clampf(cine_t / FLY_IN, 0.0, 1.0)       # fly in from far away
 	for i in helis.size():
@@ -234,6 +236,69 @@ func _cine_step() -> void:
 		var cable: Node3D = cables[i]
 		cable.visible = rel < 0.35
 		if cable.visible:
+=======
+	match phase:
+		"glide":
+			var u := clampf(t / GLIDE, 0.0, 1.0)
+			var e := 1.0 - pow(1.0 - u, 3.0)                     # decelerate into the hover
+			horiz = -fwd * GLIDE_DIST * (1.0 - e)
+			y = lerpf(GLIDE_START_HEIGHT, HANG_HEIGHT, e)
+			sway = sin(t * 1.3) * 0.035 + sin(t * 3.1) * 0.01
+			pitch = 0.1 * (1.0 - u)                              # glance up at the helicopters
+			trauma = maxf(trauma, 0.08)                          # rotor buffeting
+			if t >= GLIDE:
+				_set_phase("snap")
+				trauma = 0.45
+				_release()
+		"snap":
+			y = HANG_HEIGHT - 0.8 * s * (phase_t / SNAP)         # the lurch as the hooks open
+			pitch = 0.06 * (phase_t / SNAP)
+			if phase_t >= SNAP:
+				_set_phase("fall")
+				drop_y = y
+		"fall":
+			y = drop_y - 0.5 * GRAVITY * phase_t * phase_t
+			var speed := GRAVITY * phase_t
+			fov = base_fov + clampf(speed / 50.0, 0.0, 1.0) * 14.0
+			pitch = 0.06
+			trauma = maxf(trauma, clampf(speed / 60.0, 0.0, 1.0) * 0.5)
+			if y <= 0.0:
+				y = 0.0
+				_set_phase("impact")
+				_impact()
+		"impact":
+			y = 0.0
+			# Legs buckle under the weight, then the frame pushes back up
+			var env := phase_t / 0.08 if phase_t < 0.08 else exp(-(phase_t - 0.08) * 5.0)
+			dip = 2.6 * s * env
+			pitch = -0.28 * env
+			fov = base_fov - 6.0 * env
+			if phase_t >= IMPACT_HOLD:
+				_finish()
+				return
+
+	model.position = ground + horiz + Vector3(0, y, 0)
+	model.rotation.z = sway
+
+	var shake := trauma * trauma
+	trauma = maxf(trauma - 1.4 * delta, 0.0)
+	var jitter := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0.0) * shake * 1.2
+	var rest: Transform3D = player.camera.global_transform
+	var cockpit_position := model.to_global(Vector3(0.0, 10.72 * s - dip, -0.18 * s))
+	var rot := Basis.from_euler(Vector3(
+		pitch + randf_range(-1, 1) * shake * 0.06,
+		randf_range(-1, 1) * shake * 0.06,
+		sway + randf_range(-1, 1) * shake * 0.08))
+	cam.global_transform = Transform3D(rest.basis * rot, cockpit_position + rest.basis * jitter)
+	cam.fov = fov
+
+	if escort != null and not escort.orbiting:
+		for i in 2:
+			var side := -1.0 if i == 0 else 1.0
+			var h: Node3D = escort.helis[i]
+			h.global_position = model.to_global(Vector3(side * HELI_OFFSET.x, HELI_OFFSET.y, HELI_OFFSET.z) * s)
+			h.rotation = Vector3(0.06, model.rotation.y, sway * 2.0)   # nose slightly down: pulling forward
+>>>>>>> Stashed changes
 			var shoulder: Vector3 = model.to_global(Vector3(side * 3.3 * s, 9.8 * s, 0.0))
 			_cable(cable, h.position + Vector3(0, -1.5, 0), shoulder)
 

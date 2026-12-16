@@ -10,10 +10,14 @@ const QUICK_FIGHT_SPECIES := ""
 const QUICK_FIGHT_PERSONALITY := ""
 
 const ATTACK_NAMES := ["slam", "sweep", "charge", "spit"]
+<<<<<<< Updated upstream
+=======
+const ATTACK_FORCE := {"slam": 0.55, "sweep": 0.75, "charge": 0.95, "spit": 0.08,
+	"grab": 0.2, "bite": 0.3, "drag": 0.3, "shove": 0.85, "pin": 0.4, "maul": 0.3}
+>>>>>>> Stashed changes
 const CRIT_RADIUS := 1.7
 const CRIT_LIFE := 5.0
 const MAX_CRITS := 2
-# Spots on the body, in the mesh's local space (the kaiju faces -Z)
 const CRIT_SPOTS := [
 	Vector3(0, 2.0, -3.1), Vector3(0, 6.2, -1.6), Vector3(3.1, 0.0, -0.5),
 	Vector3(-3.1, 0.0, -0.5), Vector3(0, 1.0, 3.1), Vector3(0, -3.0, -2.9),
@@ -74,10 +78,16 @@ var retreat_chance := 0.4
 var escape_chance := 0.3
 var flee_threshold := 0.2
 var can_escape := true
-var damage_by_kind := {}          # raw damage taken per damage type (used for adaptation in 13B)
+var damage_by_kind := {}
 var crit_hits := 0
+<<<<<<< Updated upstream
+=======
+var mass := 1.0
+>>>>>>> Stashed changes
 
 # ---------- State ----------
+var slow_time := 0.0
+var slow_mult := 1.0
 var state := State.CHASE
 var attack_kind: int = Attack.SLAM
 var last_attack := -1
@@ -127,12 +137,24 @@ var charge_time := 0.0
 var charge_hit := false
 var projectiles: Array = []
 var crits: Array = []
+<<<<<<< Updated upstream
+=======
+var crit_spots: Array = []
+var anim: KaijuAnimator
+>>>>>>> Stashed changes
 var crit_timer := 4.0
 
 var burn_time := 0.0
 var burn_dps := 0.0
 var burn_tick := 0.0
 var stun_time := 0.0
+<<<<<<< Updated upstream
+=======
+var down_time := 0.0
+var down_side := 1.0
+var held := false
+var grapple: KaijuGrapple
+>>>>>>> Stashed changes
 var fire: CPUParticles3D
 
 @onready var mesh: MeshInstance3D = $MeshInstance3D
@@ -153,8 +175,12 @@ func _ready() -> void:
 			g = KaijuGenome.generate(power)
 		display_name = "%s  [CAT %s]" % [g.name, GameState.category_text(power)]
 	else:
-		g = KaijuGenome.generate(1.0, 0, QUICK_FIGHT_SPECIES, QUICK_FIGHT_PERSONALITY)
-		display_name = "%s  [%s]" % [g.name, g.designation]
+		var qa: Dictionary = preload("res://main_menu.gd").quick_arena
+		power = float(qa.get("power", 1.15))
+		var sp := str(qa.get("species", "")) if str(qa.get("species", "")) != "" else QUICK_FIGHT_SPECIES
+		var pers := str(qa.get("personality", "")) if str(qa.get("personality", "")) != "" else QUICK_FIGHT_PERSONALITY
+		g = KaijuGenome.generate(power, 0, sp, pers)
+		display_name = "%s  [CAT %s - %s]" % [g.name, GameState.category_text(power), g.designation]
 
 	_apply_genome(power)
 	max_health = health
@@ -220,8 +246,13 @@ func _apply_genome(power: float) -> void:
 			g.resist[k] = maxf(float(g.resist.get(k, 0.0)) - 0.1, 0.0)
 	if inj.has("scorched"):
 		attack_cooldown *= 1.15
-	attack_cooldown *= lerpf(1.0, 0.9, float(g.get("intelligence", 0.0)))   # smarter kaiju recover faster
+	attack_cooldown *= lerpf(1.0, 0.9, float(g.get("intelligence", 0.0)))
 
+<<<<<<< Updated upstream
+=======
+	crit_spots = KaijuModel.build(mesh, tail, g)
+	anim = KaijuAnimator.attach(self, mesh, tail)
+>>>>>>> Stashed changes
 	mesh.scale = Vector3.ONE * sc
 	tail.scale = Vector3.ONE * sc
 	tail.position *= sc
@@ -234,7 +265,23 @@ func _apply_genome(power: float) -> void:
 
 # ---------- Queries used by other scripts ----------
 func is_winding_up() -> bool:
+<<<<<<< Updated upstream
 	return state == State.WINDUP or state == State.CHARGE
+=======
+	return state == State.WINDUP or state == State.CHARGE or grapple.winding_up()
+
+func incoming_kind() -> String:
+	if grapple.active():
+		return grapple.kind
+	return ATTACK_NAMES[attack_kind]
+
+func enter_grapple() -> void:
+	state = State.GRAPPLE
+
+func exit_grapple(_exposed: bool) -> void:
+	if state == State.GRAPPLE:
+		_enter(State.RECOVER)
+>>>>>>> Stashed changes
 
 func behaviour_text() -> String:
 	var bits: Array = [KaijuGenome.PERSONALITIES[g.personality].label]
@@ -285,6 +332,7 @@ func _physics_process(delta: float) -> void:
 		if not is_on_floor():
 			velocity.y -= gravity * delta
 		move_and_slide()
+		_impact_structures(Vector2(velocity.x, velocity.z).length())
 		return
 
 	_update_target(delta)
@@ -339,7 +387,6 @@ func _physics_process(delta: float) -> void:
 		State.RECOVER:
 			accel = 30.0
 			if state_timer <= 0.0:
-				# Cautious kaiju hit and run
 				if g.personality == "cautious" and retreat_timer <= 0.0 and randf() < 0.4:
 					_enter(State.RETREAT)
 					state_timer = 1.2
@@ -367,6 +414,15 @@ func _physics_process(delta: float) -> void:
 				flee_cd = 10.0
 				_enter(State.CHASE)
 
+<<<<<<< Updated upstream
+=======
+		State.GRAPPLE:
+			desired = grapple.tick(delta, dir, distance)
+			accel = 30.0
+			if desired.dot(dir) < 0.0:
+				face = dir
+
+>>>>>>> Stashed changes
 	velocity.x = move_toward(velocity.x, desired.x, accel * delta)
 	velocity.z = move_toward(velocity.z, desired.z, accel * delta)
 
@@ -387,7 +443,36 @@ func _physics_process(delta: float) -> void:
 		var d := global_position.distance_to(real_player.global_position)
 		real_player.add_trauma(clampf(1.0 - d / 80.0, 0.0, 0.4))
 
+	_impact_structures(moved / maxf(delta, 0.0001))
+
+## A running (or charging) kaiju smashes through buildings. Charge doubles the damage.
+func _impact_structures(speed: float) -> void:
+	if speed < 4.0 or dead or escaping:
+		return
+	var map := BattleMaps.current
+	if map == null or not map.has_method("damage_structure"):
+		return
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		var body := col.get_collider()
+		if body == null or not (body is StaticBody3D):
+			continue
+		if not body.has_meta("structure_id"):
+			continue
+		var sid := str(body.get_meta("structure_id"))
+		if sid == "":
+			continue
+		var dmg: float = speed * mass * 1.6
+		if state == State.CHARGE:
+			dmg *= 2.2
+		map.damage_structure(sid, dmg, "kaiju_impact")
+
 func _tick_timers(delta: float) -> void:
+<<<<<<< Updated upstream
+=======
+	grapple.tick_timers(delta)
+	slow_time = maxf(slow_time - delta, 0.0)
+>>>>>>> Stashed changes
 	attack_timer -= delta
 	retreat_timer -= delta
 	state_timer -= delta
@@ -410,9 +495,9 @@ func _tick_timers(delta: float) -> void:
 			health_changed.emit(health, max_health)
 
 func _speed_factor() -> float:
-	return mood_speed * (1.25 if enraged else 1.0) * lerpf(0.92, 1.1, float(g.aggression))
+	return mood_speed * (1.25 if enraged else 1.0) * lerpf(0.92, 1.1, float(g.aggression)) \
+		* (slow_mult if slow_time > 0.0 else 1.0)
 
-# ---------- Erratic moods (rule-based, shown on the HUD) ----------
 func _pick_mood() -> void:
 	var hpf := health / maxf(max_health, 1.0)
 	var weights := {"steady": 1.0, "frenzied": float(g.aggression),
@@ -431,14 +516,12 @@ func _pick_mood() -> void:
 	mood_speed = {"steady": 1.0, "frenzied": 1.3, "skittish": 1.0, "stalking": 0.55}[mood]
 	mood_cd = {"steady": 1.0, "frenzied": 0.6, "skittish": 1.3, "stalking": 1.0}[mood]
 
-# ---------- Targeting: the Jaeger, civilian boats, the gunboat, the crew box ----------
 func _update_target(delta: float) -> void:
 	if state != State.CHASE:
 		if not _valid(target):
 			target = real_player
 		return
 
-	# A gunboat distraction wins while it lasts
 	if distraction_time > 0.0:
 		distraction_time -= delta
 		if _valid(distraction):
@@ -472,10 +555,10 @@ func _update_target(delta: float) -> void:
 			var bd := b.global_position.distance_to(global_position)
 			var home_d := b.global_position.distance_to(home_pos)
 			if g.personality == "territorial" and home_d < territory_radius:
-				interest *= 1.8                               # boats in its waters are fair game
+				interest *= 1.8
 			var chance := interest * clampf(1.0 - bd / boat_notice_range, 0.25, 1.0)
 			if hit_timer > 0.0:
-				chance *= 0.3                                 # being hurt keeps its eyes on the Jaeger
+				chance *= 0.3
 			if randf() < chance:
 				boat_target = b
 				boat_time = randf_range(5.0, 9.0)
@@ -483,7 +566,11 @@ func _update_target(delta: float) -> void:
 
 func _nearest_boat() -> Node3D:
 	var best: Node3D = null
+<<<<<<< Updated upstream
 	var best_d := boat_notice_range
+=======
+	var best_d := boat_notice_range * lerpf(0.6, 1.0, CombatWeather.visibility())
+>>>>>>> Stashed changes
 	for b in get_tree().get_nodes_in_group("boats"):
 		if not _valid(b) or b.kind == "navy":
 			continue
@@ -493,7 +580,6 @@ func _nearest_boat() -> Node3D:
 			best = b
 	return best
 
-# Called by the gunboat. Personality decides whether the bait works.
 func distract(boat: Node3D) -> void:
 	if dead or escaping or state == State.WINDUP or state == State.CHARGE or state == State.FLEE:
 		return
@@ -506,11 +592,9 @@ func distract(boat: Node3D) -> void:
 		distraction_time = float(pe.bait_time)
 		real_player.crew.chatter.emit("NAVY", "The kaiju is turning on the gunboat!", Color(0.6, 0.85, 1.0))
 
-# ---------- Movement behaviours per personality ----------
 func _chase_velocity(delta: float, distance: float, dir: Vector3, spd: float) -> Vector3:
 	var pers: String = g.personality
 
-	# Territorial: defends its ground and won't follow far outside it
 	if pers == "territorial" and provoked_time <= 0.0:
 		var intruder := target.global_position - home_pos
 		intruder.y = 0.0
@@ -525,7 +609,6 @@ func _chase_velocity(delta: float, distance: float, dir: Vector3, spd: float) ->
 		strafe_dir = [-1.0, 1.0].pick_random()
 		strafe_timer = randf_range(1.5, 3.5)
 
-	# Cautious ranged kaiju keep their distance
 	if pers == "cautious" and g.attacks.has("spit"):
 		if distance < 20.0:
 			return -dir * spd * 0.7
@@ -533,7 +616,6 @@ func _chase_velocity(delta: float, distance: float, dir: Vector3, spd: float) ->
 			return dir * spd
 		return tangent * spd * 0.5
 
-	# Erratic moods
 	if pers == "erratic":
 		if mood == "skittish":
 			if distance < 22.0:
@@ -547,7 +629,6 @@ func _chase_velocity(delta: float, distance: float, dir: Vector3, spd: float) ->
 	var press := 0.8 if pers == "aggressive" else 0.3
 	return (tangent * (1.0 - press * 0.5) + dir * press).normalized() * spd * 0.6
 
-# ---------- Attack selection: fair rotation weighted by personality ----------
 func _can(attack_id: String) -> bool:
 	return g.attacks.has(attack_id)
 
@@ -615,7 +696,7 @@ func _enter(new_state: State) -> void:
 			state_timer = _recover_for(attack_kind)
 			attack_timer = attack_cooldown * mood_cd * (0.8 if enraged else 1.0)
 			if stun_time <= 0.0:
-				_spawn_crit(3.5, "damage")          # it is exposed right after attacking
+				_spawn_crit(3.5, "damage")
 		State.RETREAT:
 			state_timer = retreat_time
 			retreat_timer = retreat_cooldown
@@ -631,7 +712,6 @@ func _enter(new_state: State) -> void:
 	elif new_state != State.WINDUP:
 		flash_mat.albedo_color = Color(1, 0, 0, 0)
 
-# ---------- Choreography ----------
 func _new_pose_tween() -> Tween:
 	if pose_tween:
 		pose_tween.kill()
@@ -692,18 +772,67 @@ func _animate_strike() -> void:
 			tw.parallel().tween_property(mesh, "position:y", mesh_rest.y, 0.08)
 			tw.tween_property(mesh, "rotation:x", 0.0, 0.5).set_trans(Tween.TRANS_SINE)
 
+<<<<<<< Updated upstream
 # ---------- Attacks ----------
 func _hurt(node: Node3D, amount: float, stuns := false, kind := "") -> void:
 	if not _valid(node):
 		return
 	node.take_damage(amount * (1.2 if enraged else 1.0), stuns, kind)
+=======
+func _hurt(node: Node3D, amount: float, stuns := false, kind := "") -> String:
+	if not _valid(node):
+		return ""
+	amount *= 1.2 if enraged else 1.0
+	if node == real_player and node.has_method("take_hit"):
+		return node.take_hit(amount, stuns, kind, _force_for(kind), global_position)
+	node.take_damage(amount, stuns, kind)
+	return ""
+
+func _force_for(kind: String) -> float:
+	var f: float = float(ATTACK_FORCE.get(kind, 0.4)) * mass
+	if kind == "charge":
+		f *= clampf(Vector2(velocity.x, velocity.z).length() / 22.0, 0.5, 1.4)
+	return f * (1.15 if enraged else 1.0)
+
+func shove(impulse: Vector3, stagger := 0.0) -> void:
+	if dead or escaping:
+		return
+	impulse.y = 0.0
+	velocity += impulse / maxf(mass, 0.3)
+	if stagger > 0.0:
+		apply_stun(stagger)
+
+func _hit_react(amount: float) -> void:
+	var from := real_player.global_position - global_position
+	from.y = 0.0
+	var force := clampf(amount / (max_health * 0.1), 0.3, 1.5)
+	var chest := global_position + Vector3(0, 5.0 * mesh.scale.y, 0) + from.normalized() * 2.5 * mesh.scale.y
+	ImpactFx.fluid(chest, force)
+	if amount >= max_health * 0.08:
+		ImpactFx.wound(self, chest)
+	var a := get_node_or_null("Animator")
+	if a != null and a.has_method("play_hit_react"):
+		a.play_hit_react(from.normalized(), force)
+		return
+	if state != State.CHASE and state != State.RECOVER or down_time > 0.0:
+		return
+	var tw := _new_pose_tween()
+	tw.tween_property(mesh, "rotation:x", deg_to_rad(10.0 * force), 0.07)
+	tw.tween_property(mesh, "rotation:x", 0.0, 0.3).set_trans(Tween.TRANS_SINE)
+>>>>>>> Stashed changes
 
 func _strike(distance: float) -> void:
 	if distance <= attack_range * 1.3:
 		_hurt(target, attack_damage, false, "slam")
 		Fx.splash(global_position, 1.0)
 	else:
+<<<<<<< Updated upstream
 		print("Kaiju whiffed!")
+=======
+		var at := global_position - global_transform.basis.z * attack_range * 0.8
+		ImpactFx.water_burst(at, 1.0 * mesh.scale.y)
+		ImpactFx.sound("thud", at, 0.8)
+>>>>>>> Stashed changes
 
 func _sweep_delayed() -> void:
 	await get_tree().create_timer(0.12).timeout
@@ -718,7 +847,7 @@ func _sweep() -> void:
 		var d: Vector3 = v.global_position - global_position
 		d.y = 0.0
 		if d.length() <= sweep_range:
-			_hurt(v, sweep_damage, true, "sweep")     # boats and the crew box get hit too
+			_hurt(v, sweep_damage, true, "sweep")
 
 func _show_sweep_zone() -> void:
 	var zone := MeshInstance3D.new()
@@ -772,6 +901,10 @@ func _update_projectiles(delta: float) -> void:
 	for p in projectiles.duplicate():
 		var node: Node3D = p["node"]
 		p["life"] -= delta
+<<<<<<< Updated upstream
+=======
+		p["vel"] += CombatWeather.drift(delta, 0.4)
+>>>>>>> Stashed changes
 		node.global_position += p["vel"] * delta
 		var hit := false
 		for v in _victims():
@@ -785,7 +918,6 @@ func _update_projectiles(delta: float) -> void:
 			node.queue_free()
 			projectiles.erase(p)
 
-# ---------- Critical points ----------
 func _tick_crits(delta: float) -> void:
 	crit_timer -= delta
 	if crit_timer <= 0.0:
@@ -800,6 +932,16 @@ func _tick_crits(delta: float) -> void:
 			n.queue_free()
 			crits.erase(c)
 
+<<<<<<< Updated upstream
+=======
+func _targeting_online() -> bool:
+	if real_player == null or not real_player.has_method("targeting_online"):
+		return true
+	if not real_player.targeting_online():
+		return false
+	return global_position.distance_to(real_player.global_position) <= CombatWeather.crit_spot_range()
+
+>>>>>>> Stashed changes
 func _spawn_crit(life: float, force := "") -> void:
 	if crits.size() >= MAX_CRITS or dead or escaping:
 		return
@@ -810,6 +952,8 @@ func _spawn_crit(life: float, force := "") -> void:
 	for i in CRIT_SPOTS.size():
 		if not used.has(i):
 			open_spots.append(i)
+	if open_spots.is_empty():
+		return
 	var spot: int = open_spots.pick_random()
 	var ctype := force if force != "" else ("stun" if randf() < 0.35 else "damage")
 
@@ -828,7 +972,6 @@ func _spawn_crit(life: float, force := "") -> void:
 	mesh.add_child(node)
 	crits.append({"node": node, "ctype": ctype, "life": life, "spot": spot})
 
-# hit_pos = where a projectile landed. Melee passes nothing and uses the Jaeger's aim line.
 func _crit_hit(hit_pos: Vector3) -> Dictionary:
 	if crits.is_empty():
 		return {}
@@ -861,7 +1004,6 @@ func _pop_crit(c: Dictionary) -> float:
 		Color(1.0, 0.35, 0.2) if weak else Color(1.0, 0.9, 0.2))
 	return 2.5 if weak else 1.5
 
-# ---------- Damage, defences and reactions ----------
 func _apply_defences(amount: float, kind: String, dot: bool) -> float:
 	var r: float = clampf(float(g.resist.get(kind, 0.0)), 0.0, KaijuGenome.MAX_RESIST)
 	amount *= 1.0 - r
@@ -890,10 +1032,20 @@ func take_damage(amount: float, dot := false, kind := "punch", hit_pos := Vector
 	if health <= 0.0:
 		die()
 		return
+<<<<<<< Updated upstream
+=======
+	if anim and not dot:
+		anim.play_hit_react(global_position - real_player.global_position, 0.3 + amount / max_health * 8.0)
+>>>>>>> Stashed changes
 	if dot:
 		return
 
 	recent_damage += amount
+<<<<<<< Updated upstream
+=======
+	if grapple.holding() and amount >= max_health * 0.05:
+		grapple.on_kaiju_hit(true)
+>>>>>>> Stashed changes
 	if kind != "naval":
 		since_hit = 0.0
 		hit_timer = 3.0
@@ -901,13 +1053,12 @@ func take_damage(amount: float, dot := false, kind := "punch", hit_pos := Vector
 			var off := real_player.global_position - home_pos
 			off.y = 0.0
 			if off.length() > territory_radius:
-				provoked_time = 8.0                   # hit from outside: it comes out after you
+				provoked_time = 8.0
 		if boat_time > 0.0 and randf() < float(g.aggression) * 0.5:
-			boat_time = 0.0                           # retaliates against the Jaeger
+			boat_time = 0.0
 		if kind == "punch" and g.specials.has("spines"):
 			spines_seen = true
 			real_player.take_damage(0.5 * float(g.damage_mult), false, "spine")
-
 
 	if not enraged and g.specials.has("enrage") and health < max_health * 0.3:
 		enraged = true
@@ -918,7 +1069,12 @@ func take_damage(amount: float, dot := false, kind := "punch", hit_pos := Vector
 		apply_stun(1.2)
 		return
 
+<<<<<<< Updated upstream
 	# Defensive kaiju brace under sustained pressure
+=======
+	if amount >= max_health * 0.03:
+		_hit_react(amount)
+>>>>>>> Stashed changes
 	if g.personality == "defensive" and brace_cd <= 0.0 and recent_damage > max_health * 0.1 \
 			and (state == State.CHASE or state == State.RECOVER):
 		brace_cd = 7.0
@@ -937,7 +1093,7 @@ func _consider_flee() -> void:
 		return
 	if health / max_health > flee_threshold:
 		return
-	flee_cd = 8.0                                     # one roll per window, not one per hit
+	flee_cd = 8.0
 	if randf() < escape_chance:
 		flee_tries += 1
 		_enter(State.FLEE)
@@ -962,7 +1118,6 @@ func _escape() -> void:
 	await get_tree().create_timer(2.0, true, false, true).timeout
 	Game.end_fight(false, "escaped")
 
-# ---------- Status effects ----------
 func _tick_status(delta: float) -> void:
 	if burn_time > 0.0:
 		burn_time -= delta
@@ -976,6 +1131,61 @@ func _tick_status(delta: float) -> void:
 		stun_time -= delta
 		if stun_time <= 0.0:
 			flash_mat.albedo_color = Color(1, 0, 0, 0)
+<<<<<<< Updated upstream
+=======
+	if down_time > 0.0:
+		down_time -= delta * (0.5 if held else 1.0)
+		if down_time <= 0.0:
+			_get_up()
+
+func is_down() -> bool:
+	return down_time > 0.0
+
+func is_vulnerable() -> bool:
+	return stun_time > 0.0 or down_time > 0.0 or state == State.RECOVER
+
+func knockdown(duration: float) -> void:
+	if dead or escaping:
+		return
+	grapple.abort()
+	var was_down := down_time > 0.0
+	down_time = maxf(down_time, duration)
+	if state == State.WINDUP or state == State.CHARGE or state == State.FLEE or state == State.BRACE:
+		_enter(State.RECOVER)
+	state_timer = maxf(state_timer, 0.4)
+	if was_down:
+		return
+	down_side = [-1.0, 1.0].pick_random()
+	if anim != null:
+		anim.play_fall()
+	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(mesh, "rotation:z", deg_to_rad(70.0) * down_side, 0.35)
+	tw.tween_property(mesh, "position:y", mesh_rest.y - 2.5 * mesh.scale.y, 0.35)
+	ImpactFx.water_burst(global_position, 1.5)
+	ImpactFx.sound("thud", global_position, 1.3)
+	real_player.add_trauma(0.4)
+
+func _get_up() -> void:
+	down_time = 0.0
+	if anim != null:
+		anim.play_get_up(0.8)
+	var tw := _new_pose_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(mesh, "rotation:z", 0.0, 0.6)
+	tw.tween_property(mesh, "position:y", mesh_rest.y, 0.6)
+	Fx.splash(global_position, 0.8)
+
+func set_held(on: bool) -> void:
+	held = on and not dead and not escaping
+	if held and (state == State.WINDUP or state == State.CHARGE or state == State.FLEE):
+		_enter(State.RECOVER)
+		_reset_pose()
+
+func on_parried(power: float) -> void:
+	apply_stun(0.6 + 0.5 * power)
+	var away := global_position - real_player.global_position
+	away.y = 0.0
+	shove(away.normalized() * 6.0 * power)
+>>>>>>> Stashed changes
 
 func apply_burn(dps: float, duration: float) -> void:
 	if dead:
@@ -1048,7 +1258,6 @@ func report() -> Dictionary:
 	return {"health_frac": clampf(health / maxf(max_health, 1.0), 0.0, 1.0), "damage": dmg,
 		"crit_hits": crit_hits, "attacks": used, "specials": seen, "fled": escaping, "dead": dead}
 
-# ---------- Death ----------
 func die() -> void:
 	if pose_tween:
 		pose_tween.kill()

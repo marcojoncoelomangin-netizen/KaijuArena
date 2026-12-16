@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 Fx="*uid://c5vocmcgvot26"
 Game="*uid://d2x387ghicccb"
 GameState="*uid://cu8onp57wmiwf"
+Weather="*uid://tvpnm1l5b3eq"
 
 [display]
 

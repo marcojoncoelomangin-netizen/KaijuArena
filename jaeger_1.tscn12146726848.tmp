@@ -1,0 +1,52 @@
+[gd_scene format=3 uid="uid://70d7jfs7wi2"]
+
+[ext_resource type="Script" uid="uid://c0ycvc86n4wf" path="res://jaeger_1.gd" id="1_sak1r"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_7dm0k"]
+radius = 2.0
+height = 10.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ph764"]
+albedo_color = Color(1, 0.5137982, 0.48891944, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_sak1r"]
+size = Vector3(1.5, 1.5, 3)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_18whj"]
+albedo_color = Color(0.53599036, 0.980099, 1, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_g3ktv"]
+size = Vector3(5, 6, 6)
+
+[node name="Jaeger1" type="CharacterBody3D" unique_id=1167119658]
+script = ExtResource("1_sak1r")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1849551452]
+shape = SubResource("CapsuleShape3D_7dm0k")
+
+[node name="Head" type="Node3D" parent="." unique_id=526781953]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.3576775, 0)
+
+[node name="Camera3D" type="Camera3D" parent="Head" unique_id=454206336]
+
+[node name="LeftFist" type="MeshInstance3D" parent="Head/Camera3D" unique_id=1343810718]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, -3, -4)
+material_override = SubResource("StandardMaterial3D_ph764")
+mesh = SubResource("BoxMesh_sak1r")
+
+[node name="RightFist" type="MeshInstance3D" parent="Head/Camera3D" unique_id=246557445]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, -3, -4)
+material_override = SubResource("StandardMaterial3D_18whj")
+mesh = SubResource("BoxMesh_sak1r")
+
+[node name="PunchLeft" type="Area3D" parent="Head" unique_id=1732652167]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 2, -3, 0, -7.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Head/PunchLeft" unique_id=1165458997]
+shape = SubResource("BoxShape3D_g3ktv")
+
+[node name="PunchRight" type="Area3D" parent="Head" unique_id=444016626]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 2, 3, 0, -7.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Head/PunchRight" unique_id=681141403]
+shape = SubResource("BoxShape3D_g3ktv")

@@ -5,6 +5,9 @@ const MAX_RESIST := 0.6                # same cap as KaijuGenome.MAX_RESIST: not
 const ADAPT_THRESHOLD := 0.25          # a damage type that did this share of its max health triggers adaptation
 
 const MUTATIONS := {
+	"insulated":      {"name": "Insulated Hide",   "desc": "Electric resistance up."},
+	"cryo_tolerance": {"name": "Cold-Blooded",     "desc": "Cold resistance up."},
+	"blast_plates":   {"name": "Blast Plating",    "desc": "Explosive and cannon resistance up."},
 	"carapace":    {"name": "Reinforced Carapace", "desc": "Punch and blade resistance up, slightly slower."},
 	"heat_scales": {"name": "Heat-Scaled Hide",    "desc": "Fire and plasma resistance up."},
 	"mirror_hide": {"name": "Mirror Hide",         "desc": "Beam and cannon resistance up."},
@@ -16,9 +19,11 @@ const MUTATIONS := {
 }
 # Which mutation a repeatedly-used damage type eventually produces
 const ADAPT_MUTATION := {"punch": "carapace", "blade": "carapace", "fire": "heat_scales",
-	"plasma": "heat_scales", "beam": "mirror_hide", "cannon": "mirror_hide"}
+	"plasma": "heat_scales", "beam": "mirror_hide", "cannon": "mirror_hide",
+	"electric": "insulated", "cold": "cryo_tolerance", "explosive": "blast_plates"}
 const KIND_LABELS := {"punch": "punches", "blade": "blade strikes", "plasma": "plasma fire",
-	"cannon": "heavy shells", "beam": "energy beams", "fire": "flame"}
+	"cannon": "heavy shells", "beam": "energy beams", "fire": "flame",
+	"electric": "electric shocks", "cold": "freezing", "explosive": "explosives"}
 const INJURIES := {
 	"limp":         {"name": "Damaged leg",  "hours": 70.0},
 	"cracked_hide": {"name": "Cracked hide", "hours": 90.0},
@@ -33,6 +38,13 @@ static func apply_mutation(g: Dictionary, id: String) -> void:
 		return
 	g.mutations.append(id)
 	match id:
+		"insulated":
+			_bump(g, "electric", 0.12)
+		"cryo_tolerance":
+			_bump(g, "cold", 0.12)
+		"blast_plates":
+			_bump(g, "explosive", 0.1)
+			_bump(g, "cannon", 0.05)
 		"carapace":
 			_bump(g, "punch", 0.1)
 			_bump(g, "blade", 0.1)
@@ -61,6 +73,8 @@ static func adapt(g: Dictionary, dmg: Dictionary) -> Array:
 	var notes: Array = []
 	var counts: Dictionary = g.get("adapt_count", {})
 	for kind in dmg:
+		if not g.resist.has(kind) and KaijuGenome.KINDS.has(kind):
+			g.resist[kind] = 0.0
 		if not g.resist.has(kind) or float(dmg[kind]) < ADAPT_THRESHOLD:
 			continue
 		var r: float = float(g.resist[kind])

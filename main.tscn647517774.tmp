@@ -1,0 +1,123 @@
+[gd_scene format=3 uid="uid://ck7c30dwb8fw2"]
+
+[ext_resource type="Shader" uid="uid://dtc2n4au6kjr1" path="res://water.gdshader" id="1_h2yge"]
+[ext_resource type="PackedScene" uid="uid://70d7jfs7wi2" path="res://jaeger_1.tscn" id="1_ig7tw"]
+[ext_resource type="PackedScene" uid="uid://lsg5g4th6c64" path="res://kaiju_1.tscn" id="2_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://blmbufxqvb7uh" path="res://hud.tscn" id="4_1bvp3"]
+[ext_resource type="PackedScene" uid="uid://brm2m16fnuya" path="res://searocks/Rock1.glb" id="5_7mycd"]
+[ext_resource type="PackedScene" uid="uid://ba24yoafypk8q" path="res://searocks/Rock2.glb" id="6_272bh"]
+[ext_resource type="PackedScene" uid="uid://loooybixwu3b" path="res://searocks/Rock3.glb" id="7_272bh"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_640wx"]
+sky_energy_multiplier = 0.3
+
+[sub_resource type="Sky" id="Sky_64ctp"]
+sky_material = SubResource("ProceduralSkyMaterial_640wx")
+
+[sub_resource type="Environment" id="Environment_7dm0k"]
+background_mode = 2
+sky = SubResource("Sky_64ctp")
+ambient_light_source = 3
+ambient_light_energy = 0.3
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.44258094, 0.55228573, 0.60784316, 1)
+fog_density = 0.04
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.1
+volumetric_fog_albedo = Color(0.44949123, 0.6223959, 0.60378325, 1)
+volumetric_fog_length = 120.0
+volumetric_fog_ambient_inject = 0.1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0xm2m"]
+albedo_color = Color(0.71875, 0.7065589, 0.45603806, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_7dm0k"]
+material = SubResource("StandardMaterial3D_0xm2m")
+size = Vector2(200, 200)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ig7tw"]
+size = Vector3(200, 1, 200)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_iwh0u"]
+render_priority = 0
+shader = ExtResource("1_h2yge")
+shader_parameter/shallow_color = Color(0.1, 0.45, 0.5, 0.55)
+shader_parameter/fresnel_color = Color(0.7, 0.85, 0.9, 1)
+shader_parameter/wave_height = 0.85
+shader_parameter/wave_speed = 8.0
+shader_parameter/foam = 0.0
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_h2yge"]
+size = Vector2(200, 200)
+subdivide_width = 40
+subdivide_depth = 40
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7mycd"]
+size = Vector3(10, 100, 200)
+
+[node name="Main" type="Node3D" unique_id=461636013]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1309656184]
+transform = Transform3D(1, 0, 0, 0, 0.64278764, 0.76604444, 0, -0.76604444, 0.64278764, -4.9456787, 13.797985, -3.7527542)
+light_color = Color(0.9117169, 0.853332, 1, 1)
+light_energy = 0.15
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1394585917]
+environment = SubResource("Environment_7dm0k")
+
+[node name="SeaBed" type="StaticBody3D" parent="." unique_id=1049262880]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="SeaBed" unique_id=840363049]
+mesh = SubResource("PlaneMesh_7dm0k")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SeaBed" unique_id=435262569]
+shape = SubResource("BoxShape3D_ig7tw")
+
+[node name="Water" type="StaticBody3D" parent="." unique_id=458962982]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Water" unique_id=984362328]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+material_override = SubResource("ShaderMaterial_iwh0u")
+mesh = SubResource("PlaneMesh_h2yge")
+
+[node name="Walls" type="StaticBody3D" parent="." unique_id=723162837]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 50, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Walls" unique_id=802588893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 100, 0, 0)
+shape = SubResource("BoxShape3D_7mycd")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="Walls" unique_id=572279371]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -100, 0, 0)
+shape = SubResource("BoxShape3D_7mycd")
+
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="Walls" unique_id=564734021]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0, 0, 100)
+shape = SubResource("BoxShape3D_7mycd")
+
+[node name="CollisionShape3D4" type="CollisionShape3D" parent="Walls" unique_id=1359030490]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0, 0, -100)
+shape = SubResource("BoxShape3D_7mycd")
+
+[node name="Jaeger1" parent="." unique_id=1167119658 instance=ExtResource("1_ig7tw")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 20)
+
+[node name="Kaiju_1" parent="." unique_id=2021708805 instance=ExtResource("2_0xm2m")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -30)
+
+[node name="Hud" parent="." unique_id=314676486 instance=ExtResource("4_1bvp3")]
+
+[node name="Rocks" type="Node3D" parent="." unique_id=418796232]
+
+[node name="Rock1" parent="Rocks" unique_id=1912159669 instance=ExtResource("5_7mycd")]
+transform = Transform3D(0.24209094, 0.9702536, 0, -0.9702536, 0.24209094, 0, 0, 0, 1, 15.7592125, 4.089047, 0.18584442)
+
+[node name="Rock2" parent="Rocks" unique_id=1446121449 instance=ExtResource("6_272bh")]
+transform = Transform3D(0.56067336, 0, 0.8280371, 0, 1, 0, -0.8280371, 0, 0.56067336, -21.636644, -2.5413837, 0)
+
+[node name="Rock3" parent="Rocks" unique_id=1975963540 instance=ExtResource("7_272bh")]
+transform = Transform3D(0.9577997, 0, -1.7557391, 0, 2, 0, 1.7557391, 0, 0.9577997, 7.702133, -7.1546135, -59.750572)
+
+[node name="Rock4" parent="Rocks" unique_id=968374836 instance=ExtResource("7_272bh")]
+transform = Transform3D(-2.0086613, 0.020998508, -2.228192, -0.0003201142, 2.9998646, 0.028559323, 2.228291, 0.019359747, -2.008568, -28.635, -20.45948, 52.58572)

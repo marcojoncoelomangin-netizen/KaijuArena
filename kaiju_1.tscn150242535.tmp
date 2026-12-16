@@ -1,0 +1,56 @@
+[gd_scene format=3 uid="uid://lsg5g4th6c64"]
+
+[ext_resource type="Script" uid="uid://do6ksu5pdo1qu" path="res://kaiju_1.gd" id="1_av6in"]
+[ext_resource type="Shader" uid="uid://drsjrrfria2kh" path="res://kaiju_1.gdshader" id="2_o0lal"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ig7tw"]
+radius = 3.0
+height = 14.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_1bvp3"]
+render_priority = 0
+shader = ExtResource("2_o0lal")
+shader_parameter/base_color = Color(0.42196888, 1, 0.6906105, 1)
+shader_parameter/use_texture = false
+shader_parameter/snap_grid = 160.0
+shader_parameter/color_levels = 10.0
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_0xm2m"]
+material = SubResource("ShaderMaterial_1bvp3")
+radius = 3.0
+height = 14.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_37p78"]
+albedo_color = Color(0.390625, 0.390625, 0.390625, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_o0lal"]
+material = SubResource("StandardMaterial3D_37p78")
+size = Vector3(3, 2, 4)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_640wx"]
+albedo_color = Color(0.17575037, 0.4635417, 0.32294133, 1)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_64ctp"]
+material = SubResource("StandardMaterial3D_640wx")
+radius = 1.2
+height = 13.0
+
+[node name="Kaiju_1" type="CharacterBody3D" unique_id=2021708805]
+script = ExtResource("1_av6in")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1464735340]
+shape = SubResource("CapsuleShape3D_ig7tw")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1153340634]
+mesh = SubResource("CapsuleMesh_0xm2m")
+
+[node name="Snout" type="MeshInstance3D" parent="MeshInstance3D" unique_id=795105299]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.1009283, -1.969573)
+mesh = SubResource("BoxMesh_o0lal")
+
+[node name="TailPivot" type="Node3D" parent="." unique_id=62237250]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3, 0)
+
+[node name="Tail" type="MeshInstance3D" parent="TailPivot" unique_id=572058889]
+transform = Transform3D(1, 0, 0, 0, 0.70710677, -0.70710677, 0, 0.70710677, 0.70710677, 0, 2.5, 6.5)
+mesh = SubResource("CapsuleMesh_64ctp")

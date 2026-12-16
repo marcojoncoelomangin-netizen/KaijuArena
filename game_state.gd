@@ -100,6 +100,12 @@ var arena_attack := false
 var arena_genome := {}
 var arena_boat_penalty := 0.0
 
+var arena_map := ""                   # BattleMaps id for the current fight
+var arena_weather := "clear"          # Weather.TYPES id for the current fight
+var arena_time := "day"               # Weather.TIMES id for the current fight
+var arena_wind := 0.0
+
+
 func _ready() -> void:
 	eco = Economy.new(self)
 
@@ -120,6 +126,13 @@ func start_arena_fight(j: Jaeger) -> void:
 	if arena_genome.is_empty():                       # salvage sites and older alerts have none
 		arena_genome = KaijuGenome.generate(arena_power, 0)
 		arena_genome["name"] = j.target.kaiju_name
+
+	BattleMaps.ensure(j.target)                       # older saves and salvage sites roll here
+	arena_map = j.target.map
+	arena_weather = j.target.weather
+	arena_time = str(j.target.get("time_of_day", "day"))
+	arena_wind = float(j.target.wind_angle)
+
 	arena_active = true
 	get_tree().change_scene_to_file(Game.ARENA_SCENE)
 

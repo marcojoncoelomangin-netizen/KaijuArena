@@ -46,6 +46,25 @@ const PERSONALITIES := {
 		"courage": Vector2(50, 75), "loyalty": Vector2(40, 65), "ambition": Vector2(30, 60)},
 }
 
+<<<<<<< Updated upstream
+=======
+# How naturally two personalities fit together (order doesn't matter). Unlisted pairs: 0.55.
+const PERSONALITY_FIT := {
+	"loyal|loyal": 0.75, "loyal|fearful": 0.65, "loyal|heroic": 0.7, "loyal|ambitious": 0.4,
+	"loyal|pragmatic": 0.6, "fearful|fearful": 0.35, "fearful|heroic": 0.6, "fearful|ambitious": 0.3,
+	"fearful|pragmatic": 0.55, "heroic|heroic": 0.6, "heroic|ambitious": 0.45,
+	"heroic|pragmatic": 0.45, "ambitious|ambitious": 0.3, "ambitious|pragmatic": 0.55,
+	"pragmatic|pragmatic": 0.7,
+}
+
+const WEAPON_NAMES := {"fist": "Fists", "plasma": "Plasma", "sword": "Blade",
+	"laser": "Reactor Beam", "dragon": "Flamers", "warmachine": "Heavy Cannon",
+	"chainfist": "Chain Fists", "arcwhip": "Arc Whip", "rocketfist": "Rocket Fists",
+	"harpoon": "Harpoon", "shield": "Shield", "piledriver": "Pile Driver", "drill": "Bore Drill",
+	"winch": "Winch", "cryo": "Cryo Mist",
+	"pulse": "Shock Pulse", "barrier": "Barrier", "rocketpod": "Rocket Pod", "silo": "Missile Silo"}
+
+>>>>>>> Stashed changes
 const FX_LABELS := {
 	"punch_damage": "punch damage",
 	"punch_cooldown": "punch cooldown",
@@ -99,6 +118,14 @@ func _init(n := "") -> void:
 	loyalty = randf_range(float(cfg.loyalty.x), float(cfg.loyalty.y))
 	ambition = randf_range(float(cfg.ambition.x), float(cfg.ambition.y))
 	proficiency = randf_range(15.0, 70.0)
+<<<<<<< Updated upstream
+=======
+	backstory = BACKSTORIES.pick_random()
+	morale = randf_range(50.0, 70.0)
+	fear = randf_range(0.0, 20.0)
+	for w in WEAPON_NAMES:
+		weapon_prof[w] = randf_range(0.0, 20.0)
+>>>>>>> Stashed changes
 
 func personality_name() -> String:
 	return PERSONALITIES[personality].name

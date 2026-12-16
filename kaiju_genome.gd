@@ -2,7 +2,7 @@ class_name KaijuGenome
 extends RefCounted
 
 const MAX_RESIST := 0.6          # no kaiju is ever immune
-const KINDS := ["punch", "blade", "plasma", "cannon", "beam", "fire"]
+const KINDS := ["punch", "blade", "plasma", "cannon", "beam", "fire", "electric", "cold", "explosive"]
 
 # Dictionary keys here avoid names like "size" because Dictionary already has that method.
 const SPECIES := {
@@ -98,6 +98,7 @@ static func generate(power := 1.0, id := 0, species := "", personality := "", th
 	resist["punch"] = armor
 	resist["blade"] = armor * 0.8
 	resist["cannon"] = armor * 0.5
+	resist["explosive"] = armor * 0.4
 
 	var attacks: Array = sp.attacks.duplicate()
 	for o in sp.optional:
