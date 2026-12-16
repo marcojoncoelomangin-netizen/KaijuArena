@@ -10,6 +10,7 @@ const FLICKER := 0.9
 const DRIFT_FILL := 2.6
 const DRIFT_HOLD := 0.6
 const BLUE_FADE := 1.3
+const VISION := 1.7                    # hexagon optics boot after the drift locks in
 const BLUE_ALPHA := 0.88               # the approach stays faintly visible behind the drift readout
 const GLIDE := 7.0                     # carried flight, overlaps the whole drift sequence
 const GLIDE_DIST := 110.0
@@ -30,6 +31,8 @@ var cables: Array = []
 var layer: CanvasLayer
 var black: ColorRect
 var tint: ColorRect
+var hex: ColorRect
+var hex_mat: ShaderMaterial
 var drift_box: VBoxContainer
 var pct_label: Label
 var bar: ProgressBar
@@ -49,6 +52,7 @@ var drift_sfx: AudioStreamPlayer
 var drift_sfx_started := false
 
 const DRIFT_SFX := preload("res://audio/drift_intro.wav")
+const HEX_BOOT := preload("res://hex_boot.gdshader")
 const DRIFT_SFX_OFFSET := 0.5   # skips the near-silent lead-in so the lock-in hit lands as the bar fills
 const DRIFT_SFX_FADE := 0.35
 
@@ -61,11 +65,7 @@ func _ready() -> void:
 	var jg: Jaeger = GameState.arena_jaeger if GameState.arena_active else null
 	target_drift = jg.drift if jg != null else 72.0
 	s = jg.height / 60.0 if jg != null else 1.0
-	ground = Vector3(player.global_position.x, 0.0, player.global_position.z)
-	ground.y = BattleMaps.ground_y(ground)             # quays and fields are above the seabed
-	fwd = -player.global_transform.basis.z
-	fwd.y = 0.0
-	fwd = fwd.normalized()
+	_anchor()
 	base_fov = player.camera.fov
 	hud = get_tree().get_first_node_in_group("hud")
 	if hud:
@@ -91,6 +91,17 @@ func _build_ui() -> void:
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(tint)
 	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	hex = ColorRect.new()
+	hex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hex_mat = ShaderMaterial.new()
+	hex_mat.shader = HEX_BOOT
+	hex_mat.set_shader_parameter("tint", Color(0.03, 0.12, 0.38, BLUE_ALPHA))
+	hex_mat.set_shader_parameter("edge", UiStyle.ACCENT)
+	hex.material = hex_mat
+	hex.visible = false
+	layer.add_child(hex)
+	hex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	black = ColorRect.new()
 	black.color = Color(0, 0, 0, 1)
@@ -208,10 +219,20 @@ func _drift_step() -> void:
 		black.color.a = 1.0 if randf() < 0.5 else 0.0     # blue stutters through the black
 		tint.color.a = BLUE_ALPHA
 	else:
+		# The drift blue is now carried by the closed hexagons, which open as the optics boot
 		black.color.a = 0.0
-		var f := clampf((t - fade_start) / BLUE_FADE, 0.0, 1.0)
-		tint.color.a = BLUE_ALPHA * (1.0 - f * f * (3.0 - 2.0 * f))
+		tint.color.a = 0.0
+		var vis := clampf((t - fade_start) / VISION, 0.0, 1.0)
+		hex.visible = vis < 1.0
+		hex_mat.set_shader_parameter("progress", vis)
+		var vp := get_viewport().get_visible_rect().size
+		hex_mat.set_shader_parameter("aspect", vp.x / maxf(vp.y, 1.0))
 	drift_box.visible = t > flick_end and t < fade_start + BLUE_FADE * 0.5
+
+	# Cockpit lights come on with the drift
+	var frame := get_tree().get_first_node_in_group("cockpit_frame")
+	if frame != null:
+		frame.power = clampf((t - flick_end) / DRIFT_FILL, 0.0, 1.0)
 
 	var k := clampf((t - flick_end) / DRIFT_FILL, 0.0, 1.0)
 	k = 1.0 - pow(1.0 - k, 2.0)
@@ -234,6 +255,7 @@ func _drift_step() -> void:
 
 func _cine_step(delta: float) -> void:
 	phase_t += delta
+	_anchor()
 	var horiz := Vector3.ZERO
 	var y := HANG_HEIGHT
 	var pitch := 0.0
@@ -293,28 +315,7 @@ func _cine_step(delta: float) -> void:
 		pitch + randf_range(-1, 1) * shake * 0.06,
 		randf_range(-1, 1) * shake * 0.06,
 		sway + randf_range(-1, 1) * shake * 0.08))
-	var cockpit := Transform3D(rest.basis * rot, rest.origin + offset + rest.basis * jitter)
-
-	# The carry is a chase shot so the slung Jaeger and both helicopters are on screen;
-	# it swings into the cockpit view as the hooks let go.
-	var blend := 1.0
-	if phase == "glide" or phase == "snap":
-		blend = clampf((t - (GLIDE - 0.5)) / 0.7, 0.0, 1.0)
-	elif phase == "impact":
-		blend = clampf(1.0 - phase_t / 0.3, 0.0, 1.0)   # pull out to show the landing
-	var look := model.global_position + Vector3(0, 8.0 * s, 0)
-	var right := fwd.cross(Vector3.UP).normalized()
-	var cam_back := 32.0
-	var cam_up := 12.0
-	var cam_side := 14.0
-	if phase == "impact":
-		cam_back = 58.0
-		cam_up = 24.0
-		cam_side = 20.0
-	var chase_pos := look - fwd * (cam_back * s) + Vector3(0, cam_up * s, 0) + right * (cam_side * s)
-	chase_pos += right * sin(t * 0.9) * 0.5 * s + Vector3(0, sin(t * 1.7) * 0.35 * s, 0)   # rotor wash
-	var chase := Transform3D(Basis.looking_at(look - chase_pos, Vector3.UP), chase_pos)
-	cam.global_transform = chase.interpolate_with(cockpit, blend)
+	cam.global_transform = Transform3D(rest.basis * rot, rest.origin + offset + rest.basis * jitter)
 	cam.fov = fov
 
 	if escort != null and not escort.orbiting:
@@ -330,6 +331,17 @@ func _set_phase(p: String) -> void:
 	phase = p
 	phase_t = 0.0
 
+## The map loader moves the Jaeger to its spawn point in a deferred call that can land after this
+## node's _ready, so the drop follows the player's live position instead of a one-off snapshot.
+func _anchor() -> void:
+	ground = Vector3(player.global_position.x, 0.0, player.global_position.z)
+	ground.y = BattleMaps.ground_y(ground)             # quays and fields are above the seabed
+	fwd = -player.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	if model != null:
+		model.rotation.y = player.rotation.y
+
 func _release() -> void:
 	for c in cables:
 		c.visible = false
@@ -338,6 +350,7 @@ func _release() -> void:
 
 func _impact() -> void:
 	trauma = 1.0
+	model.visible = false                 # the knee-buckle dip would put the camera inside its arms
 	Fx.hit_stop(0.12)
 	Fx.splash(ground, 1.0)
 	for i in 8:
@@ -355,6 +368,9 @@ func _finish() -> void:
 	player.head.visible = true
 	if hud:
 		hud.visible = true
+	var frame := get_tree().get_first_node_in_group("cockpit_frame")
+	if frame != null:
+		frame.power = 1.0
 	if rig:
 		rig.queue_free()
 	Game.intro = false
