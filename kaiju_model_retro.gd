@@ -41,6 +41,7 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary, plan:
 		_: spots = _titan(body, tail_pivot, g, rng, pal, lseed)
 	body.set_meta("mats", [pal.body, pal.belly, pal.dark, pal.plate, pal.spine, pal.bone])
 	body.set_meta("eye_mat", pal.eye)
+	body.set_meta("glow_mat", pal.glow)
 	body.set_meta("plan", plan)
 	return spots
 

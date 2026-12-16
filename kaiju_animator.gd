@@ -21,9 +21,13 @@ const STYLE := {
 	"brute": {"stride": 1.0, "turn": 80.0, "burst": 0.0, "swing": 24.0, "knee": 34.0, "arms": 20.0,
 		"sway": 4.5, "bob": 0.45, "dip": 0.9, "lean": 6.0, "twist": 7.0, "wave": 3.0, "crouch": 0.0,
 		"tail_sag": 4.0, "breath": 0.22, "track": 1.6, "twitch": 0.0},
-	"armoured": {"stride": 0.85, "turn": 65.0, "burst": 0.0, "swing": 18.0, "knee": 26.0, "arms": 12.0,
-		"sway": 3.0, "bob": 0.35, "dip": 1.1, "lean": 3.0, "twist": 4.0, "wave": 2.0, "crouch": 0.0,
-		"tail_sag": 5.0, "breath": 0.2, "track": 1.3, "twitch": 0.0},
+	# Titan: slow, planted, every step lands. Extra keys (all optional, see _process):
+	# shift = sideways weight transfer, lift_pow < 1 = foot rises early and stomps down,
+	# heave = breathing size, stomp = camera shake per footfall.
+	"armoured": {"stride": 0.85, "turn": 55.0, "burst": 0.0, "swing": 15.0, "knee": 38.0, "arms": 9.0,
+		"sway": 6.5, "bob": 0.2, "dip": 2.6, "lean": 4.0, "twist": 7.0, "wave": 2.5, "crouch": 0.1,
+		"tail_sag": 6.0, "breath": 0.14, "track": 0.8, "twitch": 0.0,
+		"shift": 0.16, "lift_pow": 0.55, "heave": 2.6, "stomp": 0.1},
 	"aquatic": {"stride": 1.1, "turn": 90.0, "burst": 0.0, "swing": 14.0, "knee": 22.0, "arms": 8.0,
 		"sway": 1.5, "bob": 0.2, "dip": 0.45, "lean": 4.0, "twist": 10.0, "wave": 11.0, "crouch": 0.2,
 		"tail_sag": 1.5, "breath": 0.28, "track": 2.0, "twitch": 0.25},
@@ -34,6 +38,9 @@ const STYLE := {
 		"sway": 3.0, "bob": 0.3, "dip": 0.6, "lean": 5.0, "twist": 5.0, "wave": 4.0, "crouch": 0.2,
 		"tail_sag": 2.0, "breath": 0.3, "track": 2.2, "twitch": 0.45},
 }
+# Plans on the reworked stage-1 animation set (signature attacks driven from the kaiju's
+# fight state, heavy roar and stagger, glow throb). Others keep the original behaviour.
+const STAGED := ["armoured"]
 const MAX_LAG := 1.047          # 60 degrees
 const EMERGE_TIME := 2.2
 const EMERGE_DEPTH := 13.0
@@ -106,6 +113,12 @@ var act_dur := 0.0
 var act_ease := "smooth"
 var act_queue: Array = []
 
+var staged := false
+var glow_mat: ShaderMaterial = null
+var glow_base := 0.0
+var last_state := -1
+var last_stun := 0.0
+
 static func attach(kaiju: CharacterBody3D, mesh: Node3D, tail_pivot: Node3D) -> KaijuAnimator:
 	var a := KaijuAnimator.new()
 	a.name = "Animator"
@@ -119,6 +132,10 @@ static func attach(kaiju: CharacterBody3D, mesh: Node3D, tail_pivot: Node3D) -> 
 	a.digi = a.rig.has("ankle_l")
 	a.mats = mesh.get_meta("mats", [])
 	a.eye_mat = mesh.get_meta("eye_mat", null)
+	a.staged = a.plan in STAGED
+	a.glow_mat = mesh.get_meta("glow_mat", null)
+	if a.glow_mat != null:
+		a.glow_base = float(a.glow_mat.get_shader_parameter("emission_energy"))
 	var gd = kaiju.get("g")
 	if gd is Dictionary:
 		a.personality = str(gd.get("personality", ""))
@@ -151,7 +168,7 @@ func play_strike(kind: String, hold := 0.0) -> void:
 		return
 	var p := _strike_pose(kind)
 	var snap := 0.12 if kind == "charge" else 0.08
-	_play([[p, snap, "snap"], [p, 0.15 + hold], [{}, 0.7, "out"]])
+	_play([[p, snap, "snap"], [p, 0.15 + hold + (0.1 if staged else 0.0)], [{}, 1.1 if staged else 0.7, "out"]])
 
 func play_brace() -> void:
 	var p := {"lift": Vector3(0, -0.9, 0), "torso": Vector3(-14, 0, 0), "head": Vector3(-14, 0, 0), "jaw": Vector3(-10, 0, 0)}
@@ -167,6 +184,9 @@ func play_hit_react(dir: Vector3, force := 0.5) -> void:
 	var d: Vector3 = body.global_basis.inverse() * dir
 	d.y = 0.0
 	d = d.normalized() if d.length() > 0.01 else Vector3(0, 0, 1)
+	if staged:
+		_heavy_hit(d, f)
+		return
 	_flare(0.5)
 	var p := {
 		"lift": Vector3(0, -0.4 * f, 0),
@@ -182,6 +202,9 @@ func play_hit_react(dir: Vector3, force := 0.5) -> void:
 
 func play_roar(time := 1.4) -> void:
 	if fallen:
+		return
+	if staged:
+		_heavy_roar(time)
 		return
 	_flare(1.0)
 	var p := {"lift": Vector3(0, 0.3, 0), "torso": Vector3(12, 0, 0), "neck": Vector3(14, 0, 0),
@@ -210,6 +233,9 @@ func play_taunt() -> void:
 
 func play_stagger(time := 0.8) -> void:
 	if fallen:
+		return
+	if staged:
+		_heavy_stagger(Vector3([-1.0, 1.0].pick_random() as float, 0, 0.5).normalized(), 1.0, time)
 		return
 	var side := [-1.0, 1.0].pick_random() as float
 	var p := {"lift": Vector3(0, -0.9, 0), "torso": Vector3(-12, side * 6, side * 14), "neck": Vector3(-10, 0, 0),
@@ -253,12 +279,128 @@ func play_fall() -> void:
 func play_idle(kind: String) -> void:
 	_idle_play(kind)
 
+# Called by the kaiju when it recovers from a knockdown; clears the fallen pose lock.
+func play_get_up(time := 0.8) -> void:
+	if not fallen:
+		return
+	fallen = false
+	var p := {"lift": Vector3(0, -1.2, 0), "torso": Vector3(-14, 0, 0), "head": Vector3(-8, 0, 0), "jaw": Vector3(-20, 0, 0)}
+	_sym(p, "shoulder", Vector3(30, 0, 20))
+	_legs_crouch(p, 0.9)
+	_play([[p, time * 0.5, "out"], [{}, time * 0.8]])
+	if staged:
+		get_tree().create_timer(time * 1.3).timeout.connect(func(): if is_instance_valid(self): play_roar(1.0))
+
 func relax(time := 0.3) -> void:
 	if not fallen:
 		_play([[{}, time]])
 
+# ---------------- Titan (staged) actions ----------------
+# Roar: draw in and crouch, then rear up with the jaw wide and arms flung low and out,
+# shaking; seams and eyes flare. Shake lands on the rear, not the inhale.
+func _heavy_roar(time: float) -> void:
+	var inhale := {"lift": Vector3(0, -0.8, 0), "torso": Vector3(-14, 0, 0), "neck": Vector3(-10, 0, 0),
+		"head": Vector3(-18, 0, 0), "jaw": Vector3(-8, 0, 0), "tail": Vector3(6, 0, 0)}
+	_sym(inhale, "shoulder", Vector3(-10, 0, -8))
+	_sym(inhale, "elbow", Vector3(40, 0, 0))
+	_legs_crouch(inhale, 0.6)
+	var rear := {"lift": Vector3(0, 0.7, 0), "torso": Vector3(20, 0, 0), "neck": Vector3(22, 0, 0),
+		"head": Vector3(42, 0, 0), "jaw": Vector3(-72, 0, 0), "tail": Vector3(-10, 0, 0), "tremble": Vector3(1.8, 0, 0)}
+	_sym(rear, "shoulder", Vector3(6, 0, 62))
+	_sym(rear, "elbow", Vector3(18, 0, 0))
+	var slump := {"lift": Vector3(0, -0.3, 0), "torso": Vector3(-6, 0, 0), "head": Vector3(-10, 0, 0), "jaw": Vector3(-14, 0, 0)}
+	_play([[inhale, 0.6, "in"], [rear, 0.22, "snap"], [_with(rear, "head", Vector3(46, 0, 0)), maxf(time, 0.6)],
+		[slump, 0.5], [{}, 0.8]])
+	get_tree().create_timer(0.6).timeout.connect(func():
+		if is_instance_valid(self):
+			_flare(1.4)
+			_shake(0.35, 80.0))
+
+# Hit: light hits sink and rock the body; heavy ones (force >= 0.7) become a full stagger.
+func _heavy_hit(d: Vector3, f: float) -> void:
+	if f >= 0.7:
+		_heavy_stagger(d, f, 0.9)
+		return
+	_flare(0.4)
+	var p := {"lift": Vector3(0, -0.5 * f, 0), "torso": Vector3(d.z * 9.0 * f, d.x * 6.0 * f, -d.x * 10.0 * f),
+		"head": Vector3(d.z * 18.0 * f, -d.x * 24.0 * f, -d.x * 8.0 * f), "jaw": Vector3(-26.0 * f, 0, 0),
+		"tail": Vector3(0, d.x * 8.0 * f, 0)}
+	_sym(p, "shoulder", Vector3(-8.0 * f, 0, 10.0 * f))
+	_play([[p, 0.09, "snap"], [_with(p, "tremble", Vector3(0.6, 0, 0)), 0.2], [{}, 0.7 + 0.3 * f]])
+
+# Stagger: the hit-side leg buckles, the body rolls away from the blow, rocks back over the
+# other leg, then plants and recovers. d is the hit direction in body space.
+func _heavy_stagger(d: Vector3, f: float, time: float) -> void:
+	_flare(0.7)
+	var s := 1.0 if d.x >= 0.0 else -1.0
+	var hs := "_r" if s > 0.0 else "_l"
+	var os := "_l" if s > 0.0 else "_r"
+	var hit := {"lift": Vector3(0, -1.4 * f, 0), "torso": Vector3(-14, s * 10, -s * 16), "neck": Vector3(-10, 0, 0),
+		"head": Vector3(-24, -s * 28, -s * 14), "jaw": Vector3(-34, 0, 0), "tail": Vector3(8, s * 18, 0),
+		"tremble": Vector3(1.2, 0, 0)}
+	_sym(hit, "shoulder", Vector3(-20, 0, 26))
+	_sym(hit, "elbow", Vector3(30, 0, 0))
+	hit["hip" + hs] = Vector3(26, 0, 0)
+	hit["knee" + hs] = Vector3(40 if digi else -42, 0, 0)
+	var rock := hit.duplicate()
+	rock["torso"] = Vector3(-8, -s * 4, s * 9)
+	rock["head"] = Vector3(-12, s * 12, s * 6)
+	rock["hip" + hs] = Vector3(8, 0, 0)
+	rock["knee" + hs] = Vector3(12 if digi else -12, 0, 0)
+	rock["hip" + os] = Vector3(18, 0, 0)
+	rock["knee" + os] = Vector3(26 if digi else -28, 0, 0)
+	rock["lift"] = Vector3(0, -0.9, 0)
+	rock["tremble"] = Vector3(0.5, 0, 0)
+	_play([[hit, 0.12, "snap"], [hit, 0.12], [rock, maxf(time * 0.45, 0.25)], [{"lift": Vector3(0, -0.4, 0)}, 0.35],
+		[{}, 0.6]])
+	_shake(0.12 * f, 50.0)
+
+# Signature tail sweep, matched to the kaiju's 360-degree sweep zone: the body coils away,
+# then whips round so the tail lashes the full circle; springs carry the follow-through.
+func _sweep_windup() -> Dictionary:
+	var p := {"lift": Vector3(0, -0.9, 0), "torso": Vector3(-8, 22, 6), "neck": Vector3(-4, -12, 0),
+		"head": Vector3(-8, -26, 0), "jaw": Vector3(-30, 0, 0), "tail": Vector3(-6, -34, 0)}
+	_sym(p, "shoulder", Vector3(20, 0, 36))
+	_sym(p, "elbow", Vector3(35, 0, 0))
+	_legs_crouch(p, 0.7)
+	return p
+
+func _sweep_strike() -> Dictionary:
+	var p := {"lift": Vector3(0, -0.6, 0), "torso": Vector3(-4, -34, -8), "neck": Vector3(0, 14, 0),
+		"head": Vector3(-2, 26, 0), "jaw": Vector3(-46, 0, 0), "tail": Vector3(-8, 48, 0), "tremble": Vector3(0.8, 0, 0)}
+	_sym(p, "shoulder", Vector3(-6, 0, 48))
+	_sym(p, "elbow", Vector3(15, 0, 0))
+	_legs_crouch(p, 0.5)
+	return p
+
+# Watches the kaiju's fight state so windups and strikes play without the kaiju calling us.
+func _watch_fight(delta: float) -> void:
+	var sv = k.get("state")
+	var stun := _num("stun_time", 0.0)
+	if stun > 0.0 and last_stun <= 0.0:
+		play_stagger(clampf(stun, 0.6, 1.6))
+	last_stun = stun
+	if sv == null:
+		return
+	var s := int(sv)
+	if s == last_state:
+		return
+	var names := ["slam", "sweep", "charge", "spit"]
+	var ak := int(k.get("attack_kind")) if k.get("attack_kind") != null else 0
+	var kind: String = names[ak] if ak >= 0 and ak < names.size() else "slam"
+	var windup := state_names.find("WINDUP")
+	if s == windup:
+		play_windup(kind, maxf(_num("state_timer", 0.6), 0.2))
+	elif last_state == windup and s != state_names.find("GRAPPLE"):
+		play_strike(kind)
+		if kind == "sweep" or kind == "slam":
+			get_tree().create_timer(0.12).timeout.connect(func(): if is_instance_valid(self): _shake(0.25, 60.0))
+	last_state = s
+
 # ---------------- Poses ----------------
 func _windup_pose(kind: String) -> Dictionary:
+	if staged and kind == "sweep":
+		return _sweep_windup()
 	var p := {}
 	match kind:
 		"slam", "pin":
@@ -313,6 +455,8 @@ func _windup_pose(kind: String) -> Dictionary:
 	return p
 
 func _strike_pose(kind: String) -> Dictionary:
+	if staged and kind == "sweep":
+		return _sweep_strike()
 	var p := {}
 	match kind:
 		"slam", "pin":
@@ -550,10 +694,30 @@ func _idle(delta: float, free: bool) -> void:
 		"defensive": w.look = 1.5; w.sniff = 1.2
 	if plan == "fast":
 		w.twitch = float(w.twitch) * 1.6
+	if staged:
+		# Titan: mostly slow scans and deep breaths, the occasional roar, no twitching.
+		w = {"look": 2.0, "huff": 1.4, "growl": 0.8, "flex": 0.4, "flick": 0.4, "roar": 0.35}
 	_idle_play(_weighted(w))
 
 func _idle_play(kind: String) -> void:
 	match kind:
+		"look" when staged:
+			# Slow heavy scan: head leads, neck and torso follow late, a pause at each end.
+			var s := [-1.0, 1.0].pick_random() as float
+			var a := {"head": Vector3(-6, 40.0 * s, 5.0 * s), "neck": Vector3(-2, 22.0 * s, 0), "torso": Vector3(0, 10.0 * s, 0)}
+			var b := {"head": Vector3(-4, -36.0 * s, -4.0 * s), "neck": Vector3(-2, -18.0 * s, 0), "torso": Vector3(0, -8.0 * s, 0)}
+			_play([[a, 1.4], [a, 0.9], [b, 1.9], [b, 0.8], [{}, 1.2]])
+		"huff":
+			# Deep breath: chest swells and the head lifts, then a long slumping exhale.
+			var inh := {"lift": Vector3(0, 0.35, 0), "torso": Vector3(10, 0, 0), "neck": Vector3(8, 0, 0),
+				"head": Vector3(14, 0, 0), "jaw": Vector3(-6, 0, 0)}
+			_sym(inh, "shoulder", Vector3(-6, 0, 16))
+			var exh := {"lift": Vector3(0, -0.45, 0), "torso": Vector3(-8, 0, 0), "neck": Vector3(-6, 0, 0),
+				"head": Vector3(-12, 0, 0), "jaw": Vector3(-22, 0, 0), "tremble": Vector3(0.3, 0, 0)}
+			_play([[inh, 1.3, "in"], [inh, 0.4], [exh, 0.9, "out"], [exh, 0.5], [{}, 1.0]])
+			get_tree().create_timer(1.7).timeout.connect(func(): if is_instance_valid(self): _flare(0.5))
+		"roar":
+			play_roar(1.2)
 		"look":
 			var s := [-1.0, 1.0].pick_random() as float
 			_play([[{"head": Vector3(-4, 38.0 * s, 4.0 * s), "neck": Vector3(0, 18.0 * s, 0),
@@ -627,6 +791,8 @@ func _process(delta: float) -> void:
 		play_roar(1.2)
 	was_enraged = enraged
 	_watch_player(delta)
+	if staged:
+		_watch_fight(delta)
 
 	var dead: bool = fallen or k.get("dead") == true
 	var down: bool = _num("down_time", 0.0) > 0.0 or k.get("held") == true
@@ -703,8 +869,9 @@ func _process(delta: float) -> void:
 	var bob := (absf(sin(phase)) - 0.6) * float(st.bob) * w
 	var lift: Vector3 = _av(a, "lift")
 	lift.y += emerge_lift
-	var shift := sin(phase) * sway * 0.05 * w
-	root.position = rest + Vector3(shift, bob + dip - crouch * 0.7 + breath * 0.05 * (1.0 + hurt), 0) + lift
+	var heave := float(st.get("heave", 1.0))
+	var shift := sin(phase) * sway * float(st.get("shift", 0.05)) * w
+	root.position = rest + Vector3(shift, bob + dip - crouch * 0.7 + breath * 0.05 * heave * (1.0 + hurt), 0) + lift
 	var und := sin(phase) * float(st.wave) * 0.5 * w + sin(t * 0.6) * float(st.wave) * 0.25 * idle
 	var limp_roll := (5.0 if limp_side == "_l" else -5.0) * limp_amt * w * (0.5 + 0.5 * sin(phase))
 	root.rotation = Vector3(
@@ -715,7 +882,7 @@ func _process(delta: float) -> void:
 	for side in ["_l", "_r"]:
 		var off := 0.0 if side == "_l" else PI
 		var swing := cos(phase + off)
-		var raise := maxf(0.0, -sin(phase + off))
+		var raise := pow(maxf(0.0, -sin(phase + off)), float(st.get("lift_pow", 1.0)))
 		var leg_w := w * (0.6 if plan == "aquatic" else 1.0)
 		var weak: bool = str(side) == limp_side and limp_amt > 0.0
 		var side_mul: float = 1.0 - (0.45 * limp_amt if weak else 0.0)
@@ -731,7 +898,7 @@ func _process(delta: float) -> void:
 			total += _av(a, "ankle" + side).x
 		_pose("foot" + side, Vector3(-total * 0.85, 0, 0), a, delta)
 
-	_pose("torso", Vector3(breath * 1.6 * (1.0 + hurt) + jit.x - hurt * 8.0 + dazed.x * 0.5,
+	_pose("torso", Vector3(breath * 1.6 * heave * (1.0 + hurt) + jit.x - hurt * 8.0 + dazed.x * 0.5,
 		-sin(phase) * float(st.twist) * w + jit.y + dazed.y * 0.6,
 		sin(t * 0.4) * 1.2 * idle + jit.z + dazed.z * 0.5), a, delta)
 
@@ -739,7 +906,7 @@ func _process(delta: float) -> void:
 		var off2 := PI if side == "_l" else 0.0
 		var s2 := -1.0 if side == "_l" else 1.0
 		var swing2 := cos(phase + off2)
-		var sh := Vector3(swing2 * float(st.arms) * w - run_s * 30.0 + breath * 2.0 + sin(t * 0.7 + off2) * 2.0 * idle,
+		var sh := Vector3(swing2 * float(st.arms) * w - run_s * 30.0 + breath * 2.0 * heave + sin(t * 0.7 + off2) * 2.0 * idle,
 			0, s2 * (2.0 + breath * 1.0 + sway * 0.4 * w * sin(phase) + hurt * 5.0))
 		_pose("shoulder" + side, sh, a, delta)
 		_pose("elbow" + side, Vector3(6.0 + maxf(0.0, swing2) * 12.0 * w + run_s * 25.0, 0, 0), a, delta)
@@ -789,6 +956,11 @@ func _update_looks(delta: float, dead: bool, hp: float) -> void:
 		var flick := 1.0 + sin(t * 23.0) * 0.08
 		var energy := 0.0 if dead else (1.2 + 2.6 * eye_boost + (1.0 - hp) * 0.6) * flick
 		eye_mat.set_shader_parameter("emission_energy", energy)
+	if staged and glow_mat != null:
+		# Hide seams throb with the breath and blaze on roars and big hits.
+		var throb := 0.5 + 0.5 * sin(t * TAU * float(st.breath))
+		glow_mat.set_shader_parameter("emission_energy",
+			0.0 if dead else glow_base * (0.55 + 0.45 * throb + 1.6 * eye_boost))
 	var dmg := 1.0 - hp
 	if absf(dmg - dmg_shown) > 0.02:
 		dmg_shown = dmg
@@ -815,6 +987,8 @@ func _footfall(w: float, beat: int) -> void:
 	if w < 0.25:
 		return
 	dip_v -= float(st.dip) * 9.0 * w
+	if float(st.get("stomp", 0.0)) > 0.0 and w > 0.4:
+		_shake(float(st.stomp) * w, 70.0)
 	var foot: Node3D = rig.get("foot_r" if beat % 2 == 0 else "foot_l")
 	var player: Node3D = k.get("real_player")
 	if foot == null or player == null or not is_instance_valid(player):
