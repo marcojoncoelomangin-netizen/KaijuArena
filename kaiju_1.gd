@@ -206,6 +206,11 @@ func _apply_genome(power: float) -> void:
 	var sc: float = clampf(pow(power, 0.35) * float(g.body_size), 0.7, 2.3)
 	var dm: float = pow(power, 0.6) * float(g.damage_mult)
 	health = 200.0 * power * float(g.health_mult)
+	# Per-species attack tuning (e.g. the Ghoul's short lunge-bite); before the scaling below.
+	var tune: Dictionary = g.get("tune", {})
+	for key in tune:
+		if key in self:
+			set(key, float(get(key)) * float(tune[key]))
 
 	attack_damage *= dm
 	sweep_damage *= dm

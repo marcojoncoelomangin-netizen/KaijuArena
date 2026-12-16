@@ -136,6 +136,7 @@ var glow_mat: ShaderMaterial = null
 var glow_base := 0.0
 var last_state := -1
 var last_stun := 0.0
+var last_charge_hit := false
 
 static func attach(kaiju: CharacterBody3D, mesh: Node3D, tail_pivot: Node3D) -> KaijuAnimator:
 	var a := KaijuAnimator.new()
@@ -416,7 +417,8 @@ func _roar_hit(at: float, shake: float) -> void:
 
 # Signature attack poses that replace the generic ones for a plan's attack. Empty = none.
 #   Titan sweep: tail lash.        Bruiser slam: two-fist hammer.
-#   Reaver slam: crest smash.      Scythe sweep: horn sweep.      Ghoul slam: lunge-bite.
+#   Reaver slam: crest smash.      Reaver charge: crest ram.      Scythe sweep: horn sweep.
+#   Ghoul slam: snapping bite.     Ghoul charge: lunge-bite leap.
 func _sig_pose(kind: String, strike: bool) -> Dictionary:
 	var p := {}
 	match [plan, kind]:
@@ -468,9 +470,31 @@ func _sig_pose(kind: String, strike: bool) -> Dictionary:
 				p = {"lift": Vector3(0, -0.2, -2.2), "torso": Vector3(-16, 0, 0), "neck": Vector3(-18, 0, 0), "head": Vector3(-14, 0, 0),
 					"jaw": Vector3(-4, 0, 0), "tail": Vector3(-6, 0, 0)}
 				_sym(p, "shoulder", Vector3(55, 0, 16))
-				_sym(p, "elbow", Vector3(10, 0, 0))
-				_legs_crouch(p, 0.2)
+		["aquatic", "charge"]:
+			# Crest ram: rear the crest back, then drive it forward level like a battering ram.
+			if not strike:
+				p = {"lift": Vector3(0, -0.6, 0), "torso": Vector3(8, 0, 0), "neck": Vector3(14, 0, 0), "head": Vector3(28, 0, 0),
+					"jaw": Vector3(-20, 0, 0), "tail": Vector3(8, 0, 0)}
+				_legs_crouch(p, 1.0)
+			else:
+				p = {"lift": Vector3(0, -0.4, 0), "torso": Vector3(-14, 0, 0), "neck": Vector3(-20, 0, 0), "head": Vector3(-30, 0, 0),
+					"jaw": Vector3(-6, 0, 0), "tail": Vector3(-10, 0, 0)}
+				_sym(p, "shoulder", Vector3(-20, 0, 8))
+				_legs_crouch(p, 0.3)
+		["spitter", "charge"]:
+			# Lunge-bite leap: coil low with the maw open, then spring forward stretched out.
+			if not strike:
+				p = {"lift": Vector3(0, -0.9, 0.6), "torso": Vector3(-8, 0, 0), "neck": Vector3(12, 0, 0), "head": Vector3(20, 0, 0),
+					"jaw": Vector3(-70, 0, 0), "tail": Vector3(12, 0, 0)}
+				_legs_crouch(p, 1.1)
+			else:
+				p = {"lift": Vector3(0, 0.8, -1.2), "torso": Vector3(6, 0, 0), "neck": Vector3(-6, 0, 0), "head": Vector3(-4, 0, 0),
+					"jaw": Vector3(-85, 0, 0), "tail": Vector3(-12, 0, 0)}
+				_sym(p, "shoulder", Vector3(70, 0, 14))
+				_sym(p, "elbow", Vector3(-5, 0, 0))
+				_sym(p, "hip", Vector3(-30, 0, 0))
 	return p
+
 # Signature tail sweep, matched to the kaiju's 360-degree sweep zone: the body coils away,
 # then whips round so the tail lashes the full circle; springs carry the follow-through.
 func _sweep_windup() -> Dictionary:
@@ -496,6 +520,12 @@ func _watch_fight(delta: float) -> void:
 	if stun > 0.0 and last_stun <= 0.0:
 		play_stagger(clampf(stun, 0.6, 1.6))
 	last_stun = stun
+	# Ghoul lunge-bite: jaws snap shut the moment the lunge connects.
+	var ch: bool = k.get("charge_hit") == true
+	if plan == "spitter" and ch and not last_charge_hit:
+		_play([[{"jaw": Vector3(-2, 0, 0), "head": Vector3(-14, 10, 0), "tremble": Vector3(1.0, 0, 0)}, 0.06, "snap"],
+			[{"jaw": Vector3(-30, 0, 0), "head": Vector3(-6, -14, 0)}, 0.12], [{"jaw": Vector3(-2, 0, 0)}, 0.08, "snap"], [{}, 0.5]])
+	last_charge_hit = ch
 	if sv == null:
 		return
 	var s := int(sv)
