@@ -45,6 +45,11 @@ var base_fov := 75.0
 var trauma := 0.0
 var drop_y := HANG_HEIGHT
 var done := false
+var drift_sfx: AudioStreamPlayer
+
+const DRIFT_SFX := preload("res://audio/drift_intro.wav")
+const DRIFT_SFX_OFFSET := 0.5   # skips the near-silent lead-in so the lock-in hit lands as the bar fills
+const DRIFT_SFX_FADE := 0.35
 
 func _ready() -> void:
 	player = get_tree().get_first_node_in_group("player")
@@ -69,6 +74,11 @@ func _ready() -> void:
 	_build_rig()
 	_cine_step(0.0)
 	cam.make_current()
+	drift_sfx = AudioStreamPlayer.new()
+	drift_sfx.stream = DRIFT_SFX
+	drift_sfx.volume_db = -4.0
+	add_child(drift_sfx)
+	drift_sfx.play(DRIFT_SFX_OFFSET)
 
 # ---------- UI ----------
 func _build_ui() -> void:
@@ -327,4 +337,21 @@ func _finish() -> void:
 	player.add_trauma(0.6 if phase == "impact" else 0.8)
 	if phase != "impact":
 		Fx.splash(ground, 1.0)
+	_release_drift_sfx()
 	queue_free()          # also frees the UI layer
+
+## Hands the drift sound to the scene root so a skip fades it instead of cutting it off.
+func _release_drift_sfx() -> void:
+	if drift_sfx == null or not drift_sfx.playing:
+		return
+	var host := get_parent()
+	if host == null:
+		return
+	var pos := drift_sfx.get_playback_position()
+	drift_sfx.reparent(host)
+	if not drift_sfx.playing:          # leaving the tree can stop playback
+		drift_sfx.play(pos)
+	var tw := drift_sfx.create_tween()
+	tw.tween_property(drift_sfx, "volume_db", -60.0, DRIFT_SFX_FADE)
+	tw.tween_callback(drift_sfx.queue_free)
+	drift_sfx.finished.connect(drift_sfx.queue_free)
