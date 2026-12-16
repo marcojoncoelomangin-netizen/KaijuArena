@@ -73,6 +73,13 @@ const LINES := {
 		"pragmatic": ["Overriding safeties. Make it count."],
 		"default": ["Overload engaged!"]},
 	"blast": {"default": ["Reactor's going! Eject, eject!"]},
+	"partner_down": {
+		"loyal": ["No... no, no! Stay with me! ...I've got her. For you."],
+		"fearful": ["They're not answering! I can't do this alone!"],
+		"heroic": ["You'll be avenged. I swear it."],
+		"ambitious": ["...Then I finish it alone."],
+		"pragmatic": ["Partner's gone. Taking full neural load."],
+		"default": ["They're gone... I have the controls."]},
 }
 var ejection_ok := true
 var player
@@ -95,6 +102,8 @@ var eject_timer := 0.0
 var eject_cause := ""
 var pending_hurt := 9.0
 var lock_timer := 0.0
+var killed: Array = [false, false]
+var crew_lost := false
 
 # Solo state
 var strain := 0.0
@@ -137,6 +146,45 @@ func solo_pilot() -> Pilot:
 func side_locked(side: String) -> bool:
 	var i := 0 if side == "left" else 1
 	return ejected_idx == i and lock_timer > 0.0
+
+# Seats still occupied by living pilots (an ejecting pilot is still aboard).
+func seated() -> Array:
+	var occupied: Array = []
+	if both_ejected or crew_lost:
+		return occupied
+	for i in 2:
+		if i != ejected_idx and not killed[i]:
+			occupied.append(i)
+	return occupied
+
+func kill_pilot(i: int) -> void:
+	if i < 0 or i >= pilots.size() or killed[i] or crew_lost or not seated().has(i):
+		return
+	killed[i] = true
+	var pilot: Pilot = pilots[i]
+	pilot.kia = true
+	var survivor_index := 1 - i
+	chatter.emit("MEDICAL", "%s: NO VITALS" % pilot.name.to_upper(), Color(1.0, 0.2, 0.2))
+	player.add_trauma(0.8)
+	if ejecting_idx != -1:
+		ejecting_idx = -1
+		eject_timer = 0.0
+	if ejected_idx == -1 and not killed[survivor_index]:
+		used = true
+		ejected_idx = i
+		lock_timer = SIDE_LOCK_TIME
+		var survivor: Pilot = pilots[survivor_index]
+		survivor.remember("lost_partner", pilot.name, 0.0)
+		_drift(-6.0)
+		story.append("%s was killed in the cockpit. %s fought on alone." % [pilot.name, survivor.name])
+		_after(1.6, func():
+			if not crew_lost:
+				_say(survivor_index, _line("partner_down", survivor)))
+		player.apply_loadout()
+	else:
+		crew_lost = true
+		story.append("%s was killed in the cockpit. With no pilot left at the controls, the Jaeger went silent." % pilot.name)
+		player.on_crew_lost()
 
 func seat_for_side(side: String) -> int:
 	var seat := 0 if side == "left" else 1

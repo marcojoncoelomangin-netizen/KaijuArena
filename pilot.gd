@@ -119,6 +119,7 @@ var fights := 0                  # combat experience
 var bond := 50.0                 # how they feel about their current partner
 var memories: Array[Dictionary] = []
 var ejected := false             # transient: set during a fight, cleared afterwards
+var kia := false                 # transient: killed in the cockpit this fight
 
 func _init(n := "") -> void:
 	name = n if n != "" else "%s %s" % [FIRST_NAMES.pick_random(), LAST_NAMES.pick_random()]
@@ -142,6 +143,13 @@ func xp_needed() -> float:
 
 func weapon_skill(weapon_id: String) -> float:
 	return float(weapon_prof.get(weapon_id, 0.0))
+
+func own_bonus(key: String) -> float:
+	var total := 0.0
+	for trait_id in traits:
+		if TRAITS.has(trait_id):
+			total += float(TRAITS[trait_id].fx.get(key, 0.0))
+	return total
 
 func train_weapon(weapon_id: String, amount: float) -> void:
 	var current := weapon_skill(weapon_id)
