@@ -9,6 +9,10 @@ extends RefCounted
 #                               three rows of jagged dorsal plates, hot red seams in the hide.
 #   "reaver"  (aquatic plan)  - crouched hammerhead stalker: one huge solid crescent crest,
 #                               long hooked-claw arms, bent legs, faint yellow cracks.
+#   "scythe"  (fast plan)     - hooded quadruped: shell hood over the face, chin blade, one
+#                               huge scythe horn off the shoulders, spurred sickle-clawed limbs.
+#   "ghoul"   (spitter plan)  - lesser kaiju, about two-thirds size: low splayed crawler, huge
+#                               fanged maw, spined back, long tail, blue glowing throat and ribs.
 # Same contract as KaijuModel.build: body space (feet at y = -7, facing -Z), same rig pivot
 # names and metadata, returns weak-point anchors. Uses KaijuModel's primitive helpers.
 
@@ -19,6 +23,8 @@ static func take_of(plan: String) -> String:
 		"brute": return "bruiser"
 		"armoured": return "titan"
 		"aquatic": return "reaver"
+		"fast": return "scythe"
+		"spitter": return "ghoul"
 	return ""
 
 static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary, plan: String) -> Array:
@@ -30,6 +36,8 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary, plan:
 	match plan:
 		"brute": spots = _bruiser(body, tail_pivot, g, rng, pal, lseed)
 		"aquatic": spots = _reaver(body, tail_pivot, g, rng, pal, lseed)
+		"fast": spots = _scythe(body, tail_pivot, g, rng, pal, lseed)
+		"spitter": spots = _ghoul(body, tail_pivot, g, rng, pal, lseed)
 		_: spots = _titan(body, tail_pivot, g, rng, pal, lseed)
 	body.set_meta("mats", [pal.body, pal.belly, pal.dark, pal.plate, pal.spine, pal.bone])
 	body.set_meta("eye_mat", pal.eye)
@@ -410,6 +418,284 @@ static func _reaver(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: Random
 		KaijuModel._anchor(n_neck, chest + Vector3(-2.0, 0.0, -1.2)),     # gills
 	]
 
+# ---------------------------------------------------------------- Take D: Scythe
+static func _scythe(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: RandomNumberGenerator,
+		pal: Dictionary, lseed: int) -> Array:
+	var rig := {}
+	var bulk := rng.randf_range(0.95, 1.05)
+	var l := deg_to_rad(rng.randf_range(58.0, 64.0))
+	var up := Vector3(0, cos(l), -sin(l))
+	var front := Vector3(0, -sin(l), -cos(l))
+	var back := -front
+	var tilt := Basis(Vector3.RIGHT, -l)
+	var tlen := 7.0
+	var pelvis := Vector3(0, -0.6, 3.4)
+	var chest := pelvis + up * tlen
+	var n_root := KaijuModel._pivot(body, "root", pelvis, rig)
+	var n_torso := KaijuModel._pivot(n_root, "torso", pelvis, rig)
+
+	# Lean hindquarters rising into a big humped shoulder block.
+	KaijuModel._box(n_torso, Vector3(4.0, 3.4, 3.6) * bulk, pelvis + up * 1.2, Vector3.ZERO, pal.body, tilt)
+	KaijuModel._box(n_torso, Vector3(5.2, 3.4, 4.4) * bulk, pelvis + up * 3.6, Vector3.ZERO, pal.body, tilt)
+	KaijuModel._box(n_torso, Vector3(6.8, 3.2, 5.6) * bulk, chest - up * 0.9, Vector3.ZERO, pal.body, tilt)
+	KaijuModel._box(n_torso, Vector3(4.6, 2.0, 2.4) * bulk, chest - up * 1.4 + back * 2.6 * bulk, Vector3.ZERO, pal.dark, tilt)
+	KaijuModel._box(n_torso, Vector3(2.8, 4.8, 0.8), pelvis + up * 2.8 + front * 2.0 * bulk, Vector3.ZERO, pal.belly, tilt)
+	_lumps(n_torso, KaijuModel._frng(lseed, "retro_lumps"), pelvis, up, tlen, 2.4 * bulk, tilt, pal, 12)
+
+	# The scythe: one huge curved horn rising off the hump and sweeping back over the body,
+	# with a smaller one behind it and a pair of hooks splaying off the shoulders.
+	var hump := chest - up * 1.2 + back * 2.4 * bulk
+	_sickle(n_torso, hump, _profile(180.0), 6.5, 0.0, 115.0, 3.0, 0.08, 0.9, pal.plate)
+	_sickle(n_torso, hump + up * -2.8 + back * 0.4, _profile(180.0), 3.4, 0.0, 110.0, 1.8, 0.1, 0.7, pal.plate)
+	for s in [-1.0, 1.0]:
+		var hb := chest - up * 1.0 + Vector3(s * 2.6 * bulk, 0, 0) + back * 1.8 * bulk
+		_sickle(n_torso, hb, _profile(180.0 - s * 30.0, s * 30.0), 2.6, 0.0, 100.0, 1.2, 0.1, 0.5, pal.plate)
+	# Back-raked spikes down the spine to the tail.
+	for i in 3:
+		var c := pelvis + up * (0.6 + i * 1.3) + back * 2.0 * bulk
+		_sickle(n_torso, c, _profile(180.0), 1.6 - i * 0.2, 0.0, 70.0, 0.8, 0.1, 0.4, pal.bone)
+
+	# Faint ochre veins over hump and flanks.
+	var cr := KaijuModel._frng(lseed, "retro_cracks")
+	var faces := [[Vector3.LEFT, front, 2.6, 1.6], [Vector3.RIGHT, front, 2.6, 1.6], [back, Vector3.RIGHT, 2.2, 2.0]]
+	for i in 8:
+		var f: Array = faces[cr.randi() % faces.size()]
+		var nrm: Vector3 = f[0]
+		var lat: Vector3 = f[1]
+		var start := pelvis + up * cr.randf_range(2.4, 5.4) + nrm * (float(f[2]) * bulk + 0.04) \
+			+ lat * cr.randf_range(-float(f[3]), float(f[3])) * bulk
+		var dir := (up * (1.0 if cr.randf() < 0.5 else -1.0) + lat * cr.randf_range(-0.5, 0.5)).normalized()
+		_crack(n_torso, start, dir, lat, 3, 0.7, cr, pal.glow)
+
+	# ---- Hind legs: thin, sharply bent, heel spurs ----
+	for s in [-1.0, 1.0]:
+		var side := "_l" if s < 0.0 else "_r"
+		var hip := Vector3(s * 2.2, -0.8, 3.6)
+		var knee := Vector3(s * 3.0, -2.8, 0.8)
+		var ankle := Vector3(s * 3.0, -4.8, 4.0)
+		var foot := Vector3(s * 3.0, GROUND + 0.5, 2.6)
+		var hp := KaijuModel._pivot(n_root, "hip" + side, hip, rig)
+		KaijuModel._box(hp, Vector3(2.8, 2.8, 3.2) * bulk, hip, Vector3.ZERO, pal.body)
+		_blk(hp, hip, knee, 2.4 * bulk, 2.6 * bulk, pal.body)
+		var kp := KaijuModel._pivot(hp, "knee" + side, knee, rig)
+		_blk(kp, knee, ankle, 1.5 * bulk, 1.6 * bulk, pal.dark)
+		var ap := KaijuModel._pivot(kp, "ankle" + side, ankle, rig)
+		_blk(ap, ankle, foot, 1.3 * bulk, 1.4 * bulk, pal.dark)
+		_sickle(ap, ankle + Vector3(0, 0.2, 0.3), _profile(180.0), 1.6, -20.0, 60.0, 0.7, 0.1, 0.35, pal.bone)
+		var fp := KaijuModel._pivot(ap, "foot" + side, foot + Vector3(0, -0.5, 0), rig)
+		KaijuModel._box(fp, Vector3(2.2, 0.8, 2.8), foot + Vector3(0, -0.1, -0.6), Vector3.ZERO, pal.dark)
+		for t in 3:
+			_hook(fp, foot + Vector3((t - 1.0) * 0.7, 0.0, -2.0), Vector3.FORWARD, 1.3, 0.24, pal.bone)
+
+	# ---- Arms: long and spindly, elbows bowed out, forearm blades, big sickle claws ----
+	var shoulders: Array = []
+	var sh_p: Array = []
+	for s in [-1.0, 1.0]:
+		var side := "_l" if s < 0.0 else "_r"
+		var sh := chest - up * 0.8 + Vector3(s * 3.4 * bulk, -0.4, 0)
+		var el := sh + Vector3(s * 2.6, -3.6, 0.4)
+		var hd := Vector3(s * 4.0 * bulk, GROUND + 1.0, el.z - 4.4)
+		var shp := KaijuModel._pivot(n_torso, "shoulder" + side, sh, rig)
+		var elp := KaijuModel._pivot(shp, "elbow" + side, el, rig)
+		sh_p.append(shp)
+		shoulders.append(sh)
+		KaijuModel._box(shp, Vector3(2.8, 2.8, 3.2) * bulk, sh, Vector3.ZERO, pal.body)
+		_blk(shp, sh, el, 1.8 * bulk, 2.0 * bulk, pal.body)
+		_blk(elp, el, hd, 1.4 * bulk, 1.5 * bulk, pal.dark)
+		# Blade off the back of the elbow, raking up and back.
+		_sickle(elp, el + Vector3(s * 0.3, 0.2, 0.4), _profile(180.0 - s * 10.0), 2.0, -30.0, 60.0, 0.9, 0.1, 0.4, pal.bone)
+		KaijuModel._box(elp, Vector3(1.8, 1.2, 1.8), hd, Vector3.ZERO, pal.dark)
+		for k in 2:
+			var cb := hd + Vector3(s * (k - 0.5) * 0.9, 0.3, -0.6)
+			_sickle(elp, cb, _profile(-s * (k - 0.5) * 20.0), 1.8, 90.0, -40.0, 0.6, 0.1, 0.32, pal.bone)
+
+	# ---- Head: slung low under a heavy shell hood ----
+	var head := chest + Vector3(0, 0.8, -4.2)
+	var hs := Vector3(2.4, 1.8, 3.4) * rng.randf_range(0.95, 1.05)
+	var n_neck := KaijuModel._pivot(n_torso, "neck", chest, rig)
+	var n_head := KaijuModel._pivot(n_neck, "head", head, rig)
+	var n_jaw := KaijuModel._pivot(n_head, "jaw", head + Vector3(0, -hs.y * 0.4, hs.z * 0.35), rig)
+	_blk(n_neck, chest - up * 0.6, head + Vector3(0, 0.2, 1.2), 3.0, 2.8, pal.body)
+	KaijuModel._box(n_head, hs, head, Vector3(deg_to_rad(10.0), 0, 0), pal.body)
+	KaijuModel._box(n_head, Vector3(hs.x * 0.7, hs.y * 0.5, hs.z * 0.45), head + Vector3(0, -0.3, -hs.z * 0.6), Vector3(deg_to_rad(12.0), 0, 0), pal.body)
+	_face(n_head, n_jaw, head, hs, pal, 1, false)
+	# Hood: a thick shell arching from behind the skull, forward over it and down past the eyes.
+	var hood := head + Vector3(0, hs.y * 0.35, hs.z * 0.75)
+	_sickle(n_head, hood, _profile(), 2.6, 165.0, 15.0, 1.1, 0.7, hs.x * 1.7, pal.plate)
+	_sickle(n_head, hood + Vector3(0, 0.3, 0.3), _profile(), 2.9, 160.0, 50.0, 0.8, 0.3, hs.x * 0.5, pal.spine)
+	# Chin blade hanging under the jaw, curving back.
+	_sickle(n_jaw, head + Vector3(0, -hs.y * 0.8, -hs.z * 0.3), _profile(), 2.4, 0.0, -100.0, 1.2, 0.1, 0.6, pal.bone)
+	# Row of gill pits along each cheek.
+	for s in [-1.0, 1.0]:
+		for i in 4:
+			KaijuModel._box(n_head, Vector3(0.12, 0.26, 0.26), head + Vector3(s * (hs.x * 0.5 + 0.02), -hs.y * 0.05 - i * 0.3, -0.4 + i * 0.5),
+				Vector3.ZERO, pal.dark)
+
+	# ---- Tail: short, ending in rear spikes ----
+	var tsegs := _tail(tail_pivot, rig, Vector3(0, -0.6, 5.0), 3, 7.0, 2.0, 0.7, pal, KaijuModel.has_feature(g, "club"))
+
+	rig["tail"] = tsegs
+	body.set_meta("mouth", head + Vector3(0, -hs.y * 0.3, -hs.z * 0.85))
+	body.set_meta("rig", rig)
+	return [
+		KaijuModel._anchor(n_head, head + Vector3(0, hs.y * 0.55, -hs.z * 0.2)),
+		KaijuModel._anchor(n_torso, pelvis + up * tlen * 0.6 + front * 2.6),
+		KaijuModel._anchor(sh_p[0], shoulders[0] + Vector3(-1.6, -1.2, 0)),
+		KaijuModel._anchor(sh_p[1], shoulders[1] + Vector3(1.6, -1.2, 0)),
+		KaijuModel._anchor(tsegs[0], Vector3(0, 1.8, 0.8)),
+		KaijuModel._anchor(rig["hip_l"], Vector3(-3.8, -0.8, 3.6)),     # hip joint
+	]
+
+# ---------------------------------------------------------------- Take E: Ghoul
+# A lesser kaiju: built at roughly two-thirds the size of the others, low and long.
+static func _ghoul(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: RandomNumberGenerator,
+		pal: Dictionary, lseed: int) -> Array:
+	var rig := {}
+	var bulk := rng.randf_range(0.95, 1.05)
+	var l := deg_to_rad(rng.randf_range(80.0, 86.0))
+	var up := Vector3(0, cos(l), -sin(l))
+	var front := Vector3(0, -sin(l), -cos(l))
+	var back := -front
+	var tilt := Basis(Vector3.RIGHT, -l)
+	var tlen := 5.0
+	var pelvis := Vector3(0, -3.2, 2.6)
+	var chest := pelvis + up * tlen
+	var n_root := KaijuModel._pivot(body, "root", pelvis, rig)
+	var n_torso := KaijuModel._pivot(n_root, "torso", pelvis, rig)
+
+	# Long low barrel: hips, ribcage, then a deep chest that carries the glow.
+	KaijuModel._box(n_torso, Vector3(3.0, 2.8, 2.2) * bulk, pelvis + up * 0.8, Vector3.ZERO, pal.body, tilt)
+	KaijuModel._box(n_torso, Vector3(3.4, 3.2, 2.4) * bulk, pelvis + up * 2.6, Vector3.ZERO, pal.body, tilt)
+	KaijuModel._box(n_torso, Vector3(3.8, 3.4, 2.6) * bulk, chest - up * 0.6, Vector3.ZERO, pal.body, tilt)
+	# Exposed ribs: dark slats wrapping the flanks with glow showing between them.
+	for i in 5:
+		var c := pelvis + up * (1.4 + i * 0.7)
+		for s in [-1.0, 1.0]:
+			KaijuModel._box(n_torso, Vector3(0.3, 0.32, 2.8), c + Vector3(s * 1.75 * bulk, 0, 0), Vector3.ZERO, pal.dark,
+				tilt * Basis(Vector3.FORWARD, s * deg_to_rad(8.0)))
+		for s in [-1.0, 1.0]:
+			KaijuModel._box(n_torso, Vector3(0.12, 0.22, 2.2), c + up * 0.35 + Vector3(s * 1.78 * bulk, 0, 0), Vector3.ZERO, pal.glow, tilt)
+	# Glowing throat and chest plates underneath.
+	KaijuModel._box(n_torso, Vector3(2.6, 2.4, 0.3), chest - up * 0.6 + front * 1.42 * bulk, Vector3.ZERO, pal.glow, tilt)
+	for i in 3:
+		KaijuModel._box(n_torso, Vector3(2.8 - i * 0.3, 0.3, 0.5), chest - up * (1.6 + i * 0.7) + front * 1.3 * bulk,
+			Vector3.ZERO, pal.dark, tilt)
+	# Spined back: two staggered rows of short raked spikes.
+	var dr := KaijuModel._frng(lseed, "retro_dorsal")
+	for i in 9:
+		var c := pelvis + up * (0.4 + i * 0.55) + back * 1.4 * bulk + Vector3((0.4 if i % 2 == 0 else -0.4), 0, 0)
+		var h := dr.randf_range(0.8, 1.3) * (1.3 if i > 5 else 1.0)
+		KaijuModel._spike(n_torso, c, c + Vector3(0, h, 0.6 * h), 0.28, pal.bone)
+
+	# Pale veins.
+	var cr := KaijuModel._frng(lseed, "retro_cracks")
+	for i in 6:
+		var s := -1.0 if i % 2 == 0 else 1.0
+		var start := pelvis + up * cr.randf_range(0.6, 4.4) + Vector3(s * (1.9 * bulk + 0.04), cr.randf_range(-0.6, 0.6), 0)
+		_crack(n_torso, start, (up * (1.0 if cr.randf() < 0.5 else -1.0)).normalized(), Vector3.UP, 3, 0.6, cr, pal.glow)
+
+	# ---- Legs: splayed, elbows and knees out, low to the ground ----
+	for s in [-1.0, 1.0]:
+		var side := "_l" if s < 0.0 else "_r"
+		var hip := Vector3(s * 1.6, -3.4, 2.8)
+		var knee := Vector3(s * 3.4, -3.4, 1.4)
+		var ankle := Vector3(s * 3.6, -5.6, 3.4)
+		var foot := Vector3(s * 3.8, GROUND + 0.4, 2.6)
+		var hp := KaijuModel._pivot(n_root, "hip" + side, hip, rig)
+		_blk(hp, hip, knee, 1.7 * bulk, 1.9 * bulk, pal.body)
+		var kp := KaijuModel._pivot(hp, "knee" + side, knee, rig)
+		_blk(kp, knee, ankle, 1.2 * bulk, 1.3 * bulk, pal.dark)
+		var ap := KaijuModel._pivot(kp, "ankle" + side, ankle, rig)
+		_blk(ap, ankle, foot, 1.0 * bulk, 1.1 * bulk, pal.dark)
+		var fp := KaijuModel._pivot(ap, "foot" + side, foot + Vector3(0, -0.4, 0), rig)
+		KaijuModel._box(fp, Vector3(1.8, 0.6, 2.0), foot + Vector3(0, -0.1, -0.5), Vector3.ZERO, pal.dark)
+		for t in 3:
+			_hook(fp, foot + Vector3((t - 1.0) * 0.6, 0.0, -1.4), Vector3(s * (t - 1.0) * 0.3, 0, -1).normalized(), 1.0, 0.18, pal.bone)
+
+	var shoulders: Array = []
+	var sh_p: Array = []
+	for s in [-1.0, 1.0]:
+		var side := "_l" if s < 0.0 else "_r"
+		var sh := chest - up * 0.8 + Vector3(s * 1.9 * bulk, -0.6, 0)
+		var el := sh + Vector3(s * 2.0, -0.4, 0.2)
+		var hd := Vector3(s * 3.8 * bulk, GROUND + 0.6, el.z - 2.0)
+		var shp := KaijuModel._pivot(n_torso, "shoulder" + side, sh, rig)
+		var elp := KaijuModel._pivot(shp, "elbow" + side, el, rig)
+		sh_p.append(shp)
+		shoulders.append(sh)
+		KaijuModel._box(shp, Vector3(2.0, 2.0, 2.2) * bulk, sh, Vector3.ZERO, pal.body)
+		_blk(shp, sh, el, 1.5 * bulk, 1.6 * bulk, pal.body)
+		_blk(elp, el, hd, 1.1 * bulk, 1.2 * bulk, pal.dark)
+		KaijuModel._spike(elp, el, el + Vector3(s * 0.4, 0.9, 0.9), 0.25, pal.bone)
+		KaijuModel._box(elp, Vector3(1.4, 0.7, 1.5), hd, Vector3.ZERO, pal.dark)
+		for k in 3:
+			_hook(elp, hd + Vector3((k - 1.0) * 0.5, 0.1, -0.7), Vector3(s * (k - 1.0) * 0.35, 0, -1).normalized(), 1.2, 0.2, pal.bone)
+
+	# ---- Head: big blunt skull that is mostly mouth ----
+	var head := chest + Vector3(0, 0.9, -2.4)
+	var hs := Vector3(3.0, 2.0, 2.8) * rng.randf_range(0.95, 1.05)
+	var n_neck := KaijuModel._pivot(n_torso, "neck", chest, rig)
+	var n_head := KaijuModel._pivot(n_neck, "head", head, rig)
+	var n_jaw := KaijuModel._pivot(n_head, "jaw", head + Vector3(0, -hs.y * 0.45, hs.z * 0.35), rig)
+	_blk(n_neck, chest - up * 0.4, head + Vector3(0, -0.2, 0.8), 2.6, 2.4, pal.body)
+	# Domed cranium: a stack of boxes narrowing upward, raised over a wide upper jaw.
+	KaijuModel._box(n_head, hs, head, Vector3(deg_to_rad(-6.0), 0, 0), pal.body)
+	KaijuModel._box(n_head, Vector3(hs.x * 0.8, hs.y * 0.6, hs.z * 0.8), head + Vector3(0, hs.y * 0.55, 0.2), Vector3(deg_to_rad(-10.0), 0, 0), pal.body)
+	KaijuModel._box(n_head, Vector3(hs.x * 0.5, hs.y * 0.3, hs.z * 0.55), head + Vector3(0, hs.y * 0.9, 0.4), Vector3(deg_to_rad(-14.0), 0, 0), pal.dark)
+	for s in [-1.0, 1.0]:
+		# Sunken pale eyes high on the sides of the dome, and swept-back horn nubs behind them.
+		var ep := head + Vector3(s * hs.x * 0.42, hs.y * 0.45, -hs.z * 0.3)
+		KaijuModel._box(n_head, Vector3(0.7, 0.6, 0.7), ep, Vector3.ZERO, pal.dark)
+		KaijuModel._box(n_head, Vector3(0.3, 0.3, 0.3), ep + Vector3(s * 0.25, 0, -0.25), Vector3.ZERO, pal.eye)
+		var hb := head + Vector3(s * hs.x * 0.35, hs.y * 0.7, hs.z * 0.3)
+		KaijuModel._spike(n_head, hb, hb + Vector3(s * 0.5, 1.6, 1.0), 0.4, pal.dark)
+	# Mouth: dark gullet with the throat glow deep inside, ringed by a fence of fangs.
+	var mz := head.z - hs.z * 0.5
+	KaijuModel._box(n_head, Vector3(hs.x * 0.85, hs.y * 0.5, hs.z * 0.8), head + Vector3(0, -hs.y * 0.45, -hs.z * 0.05), Vector3.ZERO, pal.dark)
+	KaijuModel._box(n_head, Vector3(hs.x * 0.6, hs.y * 0.4, 0.3), head + Vector3(0, -hs.y * 0.55, -hs.z * 0.1), Vector3.ZERO, pal.glow)
+	for i in 7:
+		var x := lerpf(-hs.x * 0.42, hs.x * 0.42, i / 6.0)
+		var b := Vector3(x, head.y - hs.y * 0.45, mz - 0.05)
+		KaijuModel._spike(n_head, b, b + Vector3(0, -0.6 - (i % 2) * 0.5, -0.1), 0.16, pal.bone)
+	for s in [-1.0, 1.0]:
+		for i in 3:
+			var b := Vector3(head.x + s * hs.x * 0.45, head.y - hs.y * 0.45, mz + 0.5 + i * 0.6)
+			KaijuModel._spike(n_head, b, b + Vector3(0, -0.6, 0), 0.14, pal.bone)
+	# Lower jaw hangs open: a heavy wedge rotated down, with upturned fangs.
+	var jc := head + Vector3(0, -hs.y * 0.95, -hs.z * 0.05)
+	var jb := Basis(Vector3.RIGHT, deg_to_rad(40.0))
+	KaijuModel._box(n_jaw, Vector3(hs.x * 0.95, hs.y * 0.45, hs.z * 0.95), jc, Vector3.ZERO, pal.dark, jb)
+	for i in 7:
+		var x := lerpf(-hs.x * 0.4, hs.x * 0.4, i / 6.0)
+		var b := jc + jb * Vector3(x, hs.y * 0.2, -hs.z * 0.45)
+		KaijuModel._spike(n_jaw, b, b + jb * Vector3(0, 0.5 + (i % 2) * 0.5, -0.1), 0.15, pal.bone)
+
+	# ---- Tail: long and whippy, spined along the top ----
+	var troot := Vector3(0, -3.0, 4.2)
+	var tlen2 := 11.0
+	var tsegs := _tail(tail_pivot, rig, troot, 4, tlen2, 1.6, 0.45, pal, false)
+	var drop := clampf(troot.y - GROUND - 1.0, 0.5, 6.0)
+	for i in 4:
+		for j in 2:
+			var t := (i + 0.25 + j * 0.5) / 4.0
+			var p := Vector3(0, -drop * sin(t * PI * 0.5), tlen2 * t)
+			var r := lerpf(1.6, 0.45, t)
+			KaijuModel._spike(tsegs[i], p + Vector3(0, r * 0.4, 0), p + Vector3(0, r * 0.4 + 0.9 * (1.0 - t * 0.5), 0.5), 0.2, pal.bone)
+	var tip := Vector3(0, -drop, tlen2)
+	KaijuModel._spike(tsegs[3], tip, tip + Vector3(0, 0.4, 1.8), 0.3, pal.bone)
+
+	rig["tail"] = tsegs
+	body.set_meta("mouth", head + Vector3(0, -hs.y * 0.5, -hs.z * 0.55))
+	body.set_meta("rig", rig)
+	return [
+		KaijuModel._anchor(n_head, head + Vector3(0, hs.y * 0.9, -hs.z * 0.1)),
+		KaijuModel._anchor(n_torso, chest - up * 0.5 + front * 1.4),
+		KaijuModel._anchor(sh_p[0], shoulders[0] + Vector3(-1.2, -0.4, 0)),
+		KaijuModel._anchor(sh_p[1], shoulders[1] + Vector3(1.2, -0.4, 0)),
+		KaijuModel._anchor(tsegs[0], Vector3(0, 1.4, 0.8)),
+		KaijuModel._anchor(n_head, head + Vector3(0, -hs.y * 0.9, -hs.z * 0.3)),     # throat sac
+	]
+
 # ---------------------------------------------------------------- Shared parts
 # Small, deep-set glowing eyes (several per side for the bruiser), a low brow line,
 # and a heavy underbite jaw with tusks. No big cartoon brow.
@@ -450,7 +736,37 @@ static func _crest(parent: Node3D, pos: Vector3, basis: Basis, w: float, tips: f
 		var u := -1.0 + 2.0 * i / n
 		var yb := tips * pow(u, 4) - sag * (1.0 - u * u)
 		outline.append(Vector2(w * u, yb + depth * pow(1.0 - u * u, 0.7)))
+	_extrude(parent, outline, thick, pos, basis, mat)
+
+# Curved tapering blade in its own X-Y plane, starting at the local origin: follows an arc of
+# radius r from angle a0 to a1 (degrees, either direction), width w0 at the base narrowing to
+# w0 * tip at the end. Hoods, horns, chin blades and spurs are all this shape.
+static func _sickle(parent: Node3D, pos: Vector3, basis: Basis, r: float, a0: float, a1: float,
+		w0: float, tip: float, thick: float, mat: Material) -> void:
+	var n := 12
+	var c := -r * Vector2(cos(deg_to_rad(a0)), sin(deg_to_rad(a0)))
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	for i in n + 1:
+		var f := float(i) / n
+		var a := deg_to_rad(lerpf(a0, a1, f))
+		var d := Vector2(cos(a), sin(a))
+		var hw := w0 * lerpf(1.0, tip, pow(f, 1.3)) * 0.5
+		outer.append(c + d * (r + hw))
+		inner.append(c + d * (r - hw))
+	inner.reverse()
+	_extrude(parent, outer + inner, thick, pos, basis, mat)
+
+# Side-profile basis for _sickle: local X points forward (-Z), local Y up, extruded along X.
+# yaw splays it outward, roll leans it sideways.
+static func _profile(yaw := 0.0, roll := 0.0) -> Basis:
+	return Basis(Vector3.UP, deg_to_rad(90.0 + yaw)) * Basis(Vector3.RIGHT, deg_to_rad(roll))
+
+static func _extrude(parent: Node3D, outline: PackedVector2Array, thick: float, pos: Vector3, basis: Basis,
+		mat: Material) -> void:
 	var tris := Geometry2D.triangulate_polygon(outline)
+	if tris.is_empty():
+		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
@@ -552,6 +868,10 @@ static func _palette(rng: RandomNumberGenerator, take: String) -> Dictionary:
 		"titan": [Vector2(0.02, 0.08), Vector2(0.10, 0.22), Color(1.0, 0.25, 0.06), Color(1.0, 0.18, 0.04), 2.4],
 		# Wet slate grey with faint sickly-yellow cracks, like old lava under the hide.
 		"reaver": [Vector2(0.52, 0.6), Vector2(0.04, 0.10), Color(0.95, 0.75, 0.3), Color(1.0, 0.6, 0.1), 0.8],
+		# Blue-grey slate, faint ochre veins, pale cold eyes.
+		"scythe": [Vector2(0.58, 0.64), Vector2(0.10, 0.16), Color(0.9, 0.7, 0.35), Color(0.75, 0.9, 1.0), 0.6],
+		# Deep navy with cold blue bioluminescence in the throat, ribs and veins.
+		"ghoul": [Vector2(0.6, 0.65), Vector2(0.3, 0.42), Color(0.3, 0.7, 1.0), Color(0.8, 0.95, 1.0), 2.2],
 	}
 	var lk: Array = looks.get(take, looks.titan)
 	var h := rng.randf_range(lk[0].x, lk[0].y)
