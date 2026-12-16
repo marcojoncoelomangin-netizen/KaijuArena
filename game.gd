@@ -8,6 +8,7 @@ var in_fight := false
 var ending := false          # true during death sequences and end screens (no pausing)
 var overlay: CanvasLayer
 var intro := false
+var intro_look := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # keep working while the game is paused
@@ -27,6 +28,7 @@ func reset() -> void:
 	in_fight = false
 	ending = false
 	intro = false
+	intro_look = false
 
 func begin_fight() -> void:
 	reset()

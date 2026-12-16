@@ -24,22 +24,16 @@ const OVERLOAD_WARNINGS := [
 ]
 
 # ---------- Component damage tuning ----------
-<<<<<<< Updated upstream
-const COMPONENT_DAMAGE := 1.5        # component points lost per point of hull damage
-=======
 const COMPONENT_DAMAGE := 1.5
 const HEAD_BLIND := 0.35
 const HEAD_DEATH_RISK := 0.35
 const CREW_LOST_HOLD := 6.0
->>>>>>> Stashed changes
 const DEFAULT_ZONES := {"head": 1.0, "torso": 1.0, "arm_l": 1.0, "arm_r": 1.0, "leg_l": 1.0, "leg_r": 1.0}
 const HIT_ZONES := {
 	"slam":   {"head": 0.25, "torso": 0.30, "arm_l": 0.20, "arm_r": 0.20, "leg_l": 0.025, "leg_r": 0.025},
 	"sweep":  {"leg_l": 0.40, "leg_r": 0.40, "torso": 0.20},
 	"charge": {"torso": 0.40, "head": 0.10, "arm_l": 0.10, "arm_r": 0.10, "leg_l": 0.15, "leg_r": 0.15},
 	"spit":   {"head": 0.35, "torso": 0.35, "arm_l": 0.15, "arm_r": 0.15},
-<<<<<<< Updated upstream
-=======
 	"grab":   {"arm_l": 0.35, "arm_r": 0.35, "torso": 0.30},
 	"bite":   {"head": 0.35, "arm_l": 0.25, "arm_r": 0.25, "torso": 0.15},
 	"drag":   {"arm_l": 0.30, "arm_r": 0.30, "leg_l": 0.20, "leg_r": 0.20},
@@ -47,7 +41,6 @@ const HIT_ZONES := {
 	"pin":    {"torso": 0.50, "leg_l": 0.25, "leg_r": 0.25},
 	"maul":   {"head": 0.30, "torso": 0.40, "arm_l": 0.15, "arm_r": 0.15},
 	"throw":  {"torso": 0.40, "leg_l": 0.30, "leg_r": 0.30},
->>>>>>> Stashed changes
 }
 
 @export_group("Movement")
@@ -133,6 +126,9 @@ var damage_taken_mult := 1.0
 var speed_mult := 1.0
 var crew: Crew
 var gear: Gear
+var dyn: JaegerDynamics
+var melee: JaegerMelee
+var arena_env: Node = null
 var base_stats := {}
 
 var parts := {"head": 100.0, "torso": 100.0, "arm_l": 100.0, "arm_r": 100.0,
@@ -141,20 +137,14 @@ var parts := {"head": 100.0, "torso": 100.0, "arm_l": 100.0, "arm_r": 100.0,
 var overload_active := false
 var overload_used := false
 var exploded := false
-<<<<<<< Updated upstream
-=======
 var crew_lost := false
->>>>>>> Stashed changes
 var instability := 0.0
 var overload_damage := 0.0
 var overload_armed_until := 0
 var ov_dmg_timer := 2.0
 var warn_stage := 0
-<<<<<<< Updated upstream
-=======
 var brownout := 0.0
 var brownout_cd := 6.0
->>>>>>> Stashed changes
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -187,19 +177,23 @@ func _ready() -> void:
 		health = jg.hull
 		parts = jg.parts.duplicate()
 		head.position.y = jg.head_y()
-<<<<<<< Updated upstream
-=======
 		_flood_s = jg.height / 60.0
 	else:
 		_flood_s = 1.0
 	CombatInput.ensure()
->>>>>>> Stashed changes
 	crew = Crew.new()
 	add_child(crew)
 	crew.setup(self, jg)
 	gear = Gear.new()
 	add_child(gear)
 	gear.setup(self, jg)
+	dyn = JaegerDynamics.new()
+	add_child(dyn)
+	dyn.setup(self, jg)
+	melee = JaegerMelee.new()
+	add_child(melee)
+	melee.setup(self, jg)
+	CombatWeather.on_lightning(_on_lightning)
 	apply_loadout()
 	_build_flood_lights()
 	# Arena prop system: pickup/carry/throw + structure interaction points.
@@ -324,13 +318,10 @@ func miss_chance() -> float:
 func _bonus(jg: Jaeger, active: Array, key: String) -> float:
 	return jg.bonus(key, active) if jg != null else 0.0
 
-<<<<<<< Updated upstream
-=======
 func trait_bonus(key: String) -> float:
 	var jg: Jaeger = GameState.arena_jaeger if GameState.arena_active else null
 	return _bonus(jg, crew.active_pilots(), key)
 
->>>>>>> Stashed changes
 func apply_loadout() -> void:
 	var jg: Jaeger = GameState.arena_jaeger if GameState.arena_active else null
 	var active: Array = crew.active_pilots()
@@ -346,14 +337,11 @@ func apply_loadout() -> void:
 			fat += p.fatigue
 		fatigue_mult = 1.0 - (fat / active.size()) / 100.0 * 0.25
 
-<<<<<<< Updated upstream
-=======
 	var drift_k := clampf(crew.pair_drift() / 100.0, 0.0, 1.0)
 	var sync_dmg := lerpf(0.9, 1.1, drift_k) if not crew.solo() else 1.0
 	var sync_cd := lerpf(1.1, 0.9, drift_k) if not crew.solo() else 1.0
 	strength *= sync_dmg
 
->>>>>>> Stashed changes
 	var reactor := part("torso")
 	var arms := (part("arm_l") + part("arm_r")) * 0.5
 	var legs := legs_factor()
@@ -391,9 +379,6 @@ func apply_loadout() -> void:
 	_emit_stamina(true)
 
 func _unhandled_input(event: InputEvent) -> void:
-<<<<<<< Updated upstream
-	if dead or Game.intro: 
-=======
 	if dead or crew_lost:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
@@ -402,7 +387,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
 		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-50), deg_to_rad(50))
 	if Game.intro:
->>>>>>> Stashed changes
 		return
 	if event.is_action_pressed("eject_left"):
 		crew.order_eject("left")
@@ -424,12 +408,6 @@ func call_navy() -> void:
 	if bm != null:
 		bm.call_navy()
 
-<<<<<<< Updated upstream
-func _physics_process(delta: float) -> void:
-	if Game.intro:
-		_move(delta)         # still lets gravity settle you onto the seabed
-		return
-=======
 func _on_lightning(pos: Vector3, radius: float, _damage: float) -> void:
 	if dead or crew_lost or Game.intro:
 		return
@@ -450,7 +428,6 @@ func _physics_process(delta: float) -> void:
 		_update_camera(delta)
 		_tick_flood_lights()
 		return
->>>>>>> Stashed changes
 	if not dead:
 		stun_timer = maxf(stun_timer - delta, 0.0)
 		dash_timer -= delta
@@ -474,17 +451,6 @@ func _move(delta: float) -> void:
 	if gear.rooted():
 		direction = Vector3.ZERO
 	var move_speed := speed * (block_speed_multiplier if blocking else 1.0) * crew.move_mult() \
-<<<<<<< Updated upstream
-		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult
-
-	if dash_timer > 0.0:
-		velocity.x = dash_dir.x * dash_speed
-		velocity.z = dash_dir.z * dash_speed
-	else:
-		velocity.x = direction.x * move_speed
-		velocity.z = direction.z * move_speed
-		# An unstable reactor makes the controls twitchy
-=======
 		* lerpf(0.4, 1.0, legs_factor()) * (OVERLOAD_SPEED if overload_active else 1.0) * speed_mult \
 		* melee.move_mult() * (0.7 if brownout > 0.0 else 1.0) * gear.speed_mult()
 
@@ -496,7 +462,6 @@ func _move(delta: float) -> void:
 		hv = dyn.hvel + dyn.knock
 	else:
 		hv = dyn.drive(direction * move_speed, delta)
->>>>>>> Stashed changes
 		if overload_active and instability > 40.0:
 			var jitter := (instability - 40.0) / 60.0 * 4.0
 			velocity.x += randf_range(-1.0, 1.0) * jitter
@@ -504,9 +469,8 @@ func _move(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
+	var pre_speed := Vector2(velocity.x, velocity.z).length()
 	move_and_slide()
-<<<<<<< Updated upstream
-=======
 	if is_on_wall() and not dead:
 		dyn.on_collide(pre_speed, get_wall_normal())
 		_impact_structures(pre_speed)
@@ -529,7 +493,6 @@ func _impact_structures(speed: float) -> void:
 		if sid == "":
 			continue
 		map.damage_structure(sid, speed * dyn.mass * 0.9, "impact")
->>>>>>> Stashed changes
 
 func _handle_dash() -> void:
 	if gear.rooted():
@@ -625,9 +588,6 @@ func _punch(side: String) -> void:
 func _land_punch(side: String) -> void:
 	var hit := false
 	var missed := false
-<<<<<<< Updated upstream
-	var dmg := punch_damage * arm_damage_mult(side)
-=======
 	var dmg := punch_damage * arm_damage_mult(side) * gear.side_mult(side)
 	var mom := maxf(dyn.momentum(), 0.0)
 	dmg *= 1.0 + 0.35 * mom
@@ -636,7 +596,6 @@ func _land_punch(side: String) -> void:
 		connects = connects or body.is_in_group("kaiju")
 	if connects:
 		dmg *= melee.punch_mult()
->>>>>>> Stashed changes
 	for body in punch_areas[side].get_overlapping_bodies():
 		if body.is_in_group("kaiju"):
 			if randf() < miss_chance():
@@ -693,9 +652,6 @@ func _on_footstep() -> void:
 	if map != null and map.has_method("damage_structures_in_radius"):
 		map.damage_structures_in_radius(global_position, 4.0, 8.0 * dyn.mass, "footstep")
 
-<<<<<<< Updated upstream
-# ---------- Damage ----------
-=======
 func take_hit(amount: float, stuns: bool, kind: String, force: float, from: Vector3) -> String:
 	if dead:
 		return ""
@@ -714,7 +670,6 @@ func take_hit(amount: float, stuns: bool, kind: String, force: float, from: Vect
 	force *= gear.force_mult()
 	return dyn.take_impact(force, from, kind)
 
->>>>>>> Stashed changes
 func take_damage(amount: float, stuns := false, kind := "") -> void:
 	if dead:
 		return
@@ -740,11 +695,6 @@ func take_damage(amount: float, stuns := false, kind := "") -> void:
 	health = maxf(health - amount, 0.0)
 	health_changed.emit(health, max_health)
 	crew.on_hit(amount)
-<<<<<<< Updated upstream
-	hit_taken.emit(softened)
-	add_trauma(0.3 if softened else 0.7)
-	_flicker_light()
-=======
 	var spine := kind == "spine"
 	hit_taken.emit(softened, kind)
 	if spine:
@@ -758,7 +708,6 @@ func take_damage(amount: float, stuns := false, kind := "") -> void:
 			ImpactFx.armour(front, clampf(amount / 15.0, 0.5, 2.0))
 		ImpactFx.sound("clang" if softened else "thud", global_position, clampf(amount / 15.0, 0.3, 1.2))
 		_flicker_light()
->>>>>>> Stashed changes
 
 	if health <= 0.0:
 		_die()
@@ -787,11 +736,6 @@ func _damage_part(id: String, amount: float, burnout := false) -> void:
 		overload_damage += before - after
 	if before > 0.0 and after <= 0.0:
 		crew.chatter.emit("DAMAGE", "%s DESTROYED" % Jaeger.PART_NAMES[id].to_upper(), Color(1.0, 0.3, 0.2))
-<<<<<<< Updated upstream
-	parts_changed.emit(parts)
-	apply_loadout()
-
-=======
 	if not burnout and (before > 50.0 and after <= 50.0 or before > 0.0 and after <= 0.0):
 		var side := -1.0 if id.ends_with("_l") else (1.0 if id.ends_with("_r") else 0.0)
 		var hgt := 1.5 if id.begins_with("leg") else (head.position.y if id == "head" else head.position.y * 0.6)
@@ -872,7 +816,6 @@ func _tick_reactor(delta: float) -> void:
 		if randf() < 0.4:
 			crew.chatter.emit("REACTOR", "Power fluctuation!", Color(1.0, 0.7, 0.3))
 
->>>>>>> Stashed changes
 func _flicker_light() -> void:
 	if headlight == null:
 		return
@@ -934,13 +877,8 @@ func _tick_overload(delta: float) -> void:
 	if not overload_active or exploded:
 		return
 
-<<<<<<< Updated upstream
-	# Instability snowballs: the higher it is, the faster it climbs
-	var rate := OVERLOAD_RATE * (1.0 + instability / OVERLOAD_CURVE) * crew.overload_rate_mult()
-=======
 	var rate := OVERLOAD_RATE * (1.0 + instability / OVERLOAD_CURVE) * crew.overload_rate_mult() \
 		* (1.0 - clampf(trait_bonus("overload_stability") + gear.overload_stability(), 0.0, 0.8))
->>>>>>> Stashed changes
 	instability = minf(instability + rate * delta, 100.0)
 
 	add_trauma(delta * instability / 100.0 * 3.0)

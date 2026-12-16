@@ -3,6 +3,12 @@ extends RefCounted
 
 const MAX_TRAITS := 3
 const MAX_LEVEL := 4
+const BACKSTORIES := [
+	"Raised in a coastal evacuation zone.",
+	"A former dock worker from a shattered port.",
+	"Joined after a family member served in the Corps.",
+	"Survived a kaiju attack as a child.",
+]
 
 const FIRST_NAMES := [
 	"Rin", "Marcus", "Aroha", "Kenji", "Elena", "Tane", "Mei", "Viktor",
@@ -46,8 +52,6 @@ const PERSONALITIES := {
 		"courage": Vector2(50, 75), "loyalty": Vector2(40, 65), "ambition": Vector2(30, 60)},
 }
 
-<<<<<<< Updated upstream
-=======
 # How naturally two personalities fit together (order doesn't matter). Unlisted pairs: 0.55.
 const PERSONALITY_FIT := {
 	"loyal|loyal": 0.75, "loyal|fearful": 0.65, "loyal|heroic": 0.7, "loyal|ambitious": 0.4,
@@ -64,7 +68,6 @@ const WEAPON_NAMES := {"fist": "Fists", "plasma": "Plasma", "sword": "Blade",
 	"winch": "Winch", "cryo": "Cryo Mist",
 	"pulse": "Shock Pulse", "barrier": "Barrier", "rocketpod": "Rocket Pod", "silo": "Missile Silo"}
 
->>>>>>> Stashed changes
 const FX_LABELS := {
 	"punch_damage": "punch damage",
 	"punch_cooldown": "punch cooldown",
@@ -104,6 +107,10 @@ var courage := 50.0
 var loyalty := 50.0
 var ambition := 50.0
 var proficiency := 40.0          # solo piloting skill (separate from the pair's drift)
+var backstory := ""
+var morale := 60.0
+var fear := 0.0
+var weapon_prof: Dictionary = {}
 var fatigue := 0.0               # 0-100, recovers while resting at a dome
 var fights := 0                  # combat experience
 var bond := 50.0                 # how they feel about their current partner
@@ -118,14 +125,11 @@ func _init(n := "") -> void:
 	loyalty = randf_range(float(cfg.loyalty.x), float(cfg.loyalty.y))
 	ambition = randf_range(float(cfg.ambition.x), float(cfg.ambition.y))
 	proficiency = randf_range(15.0, 70.0)
-<<<<<<< Updated upstream
-=======
 	backstory = BACKSTORIES.pick_random()
 	morale = randf_range(50.0, 70.0)
 	fear = randf_range(0.0, 20.0)
 	for w in WEAPON_NAMES:
 		weapon_prof[w] = randf_range(0.0, 20.0)
->>>>>>> Stashed changes
 
 func personality_name() -> String:
 	return PERSONALITIES[personality].name

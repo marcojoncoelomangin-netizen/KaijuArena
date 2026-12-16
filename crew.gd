@@ -123,6 +123,9 @@ func setup(p, jg: Jaeger) -> void:
 func solo() -> bool:
 	return ejected_idx != -1
 
+func pair_drift() -> float:
+	return jaeger.drift if jaeger != null else 72.0
+
 func active_pilots() -> Array:
 	if ejected_idx == -1:
 		return pilots

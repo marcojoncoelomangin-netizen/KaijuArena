@@ -46,6 +46,8 @@ func ground_y(_pos: Vector3) -> float:
 ## Water level from the Fx autoload, tolerating const-on-script vs instance-property.
 ## Avoids direct `Fx.WATER_LEVEL` access, which throws at runtime when Fx exposes it as a const.
 func water_level() -> float:
+	if not is_inside_tree():
+		return 0.0
 	var fx: Node = get_node_or_null("/root/Fx")
 	if fx == null:
 		return 0.0

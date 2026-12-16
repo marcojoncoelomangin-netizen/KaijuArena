@@ -74,15 +74,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_move(delta)
 	var t := Time.get_ticks_msec() * 0.001
-<<<<<<< Updated upstream
-	global_position.y = Fx.WATER_LEVEL + sin(t * 1.6 + phase) * 0.3
-	visual.rotation.z = sin(t * 1.3 + phase) * 0.05
-=======
 	var w = get_node_or_null("/root/Weather")
 	var rough: float = 0.5 + 2.0 * (float(w.water_roughness()) if w != null else 0.0)
 	global_position.y = Fx.WATER_LEVEL + sin(t * 1.6 + phase) * 0.3 * rough
 	visual.rotation.z = sin(t * 1.3 + phase) * 0.05 * rough
->>>>>>> Stashed changes
 	visual.rotation.x = cos(t * 1.1 + phase) * 0.03
 
 func _move(delta: float) -> void:

@@ -1,7 +1,5 @@
 extends CanvasLayer
 
-<<<<<<< Updated upstream
-=======
 const WeatherScript = preload("res://weather.gd")
 
 const SLOTS := [
@@ -31,7 +29,6 @@ var menu: Control
 var loadout_screen: Control
 var desc: Label
 
->>>>>>> Stashed changes
 func _ready() -> void:
 	Game.enter_menu()
 	var options := []
@@ -54,8 +51,6 @@ func _load_game() -> void:
 func _new_campaign() -> void:
 	GameState.campaign_active = false
 	_open_campaign()
-<<<<<<< Updated upstream
-=======
 
 # ---------- Quick Fight loadout ----------
 func _choices(slot: String) -> Array:
@@ -226,4 +221,3 @@ func _describe(id: String) -> void:
 func _close_loadout() -> void:
 	loadout_screen.queue_free()
 	menu.visible = true
->>>>>>> Stashed changes

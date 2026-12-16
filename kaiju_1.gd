@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 signal health_changed(current: float, maximum: float)
 
-enum State { CHASE, WINDUP, CHARGE, RECOVER, RETREAT, BRACE, FLEE }
+enum State { CHASE, WINDUP, CHARGE, RECOVER, RETREAT, BRACE, FLEE, GRAPPLE }
 enum Attack { SLAM, SWEEP, CHARGE, SPIT }
 
 # Quick Fight testing: force a species or personality ("" = random)
@@ -10,11 +10,8 @@ const QUICK_FIGHT_SPECIES := ""
 const QUICK_FIGHT_PERSONALITY := ""
 
 const ATTACK_NAMES := ["slam", "sweep", "charge", "spit"]
-<<<<<<< Updated upstream
-=======
 const ATTACK_FORCE := {"slam": 0.55, "sweep": 0.75, "charge": 0.95, "spit": 0.08,
 	"grab": 0.2, "bite": 0.3, "drag": 0.3, "shove": 0.85, "pin": 0.4, "maul": 0.3}
->>>>>>> Stashed changes
 const CRIT_RADIUS := 1.7
 const CRIT_LIFE := 5.0
 const MAX_CRITS := 2
@@ -80,10 +77,7 @@ var flee_threshold := 0.2
 var can_escape := true
 var damage_by_kind := {}
 var crit_hits := 0
-<<<<<<< Updated upstream
-=======
 var mass := 1.0
->>>>>>> Stashed changes
 
 # ---------- State ----------
 var slow_time := 0.0
@@ -137,24 +131,18 @@ var charge_time := 0.0
 var charge_hit := false
 var projectiles: Array = []
 var crits: Array = []
-<<<<<<< Updated upstream
-=======
 var crit_spots: Array = []
 var anim: KaijuAnimator
->>>>>>> Stashed changes
 var crit_timer := 4.0
 
 var burn_time := 0.0
 var burn_dps := 0.0
 var burn_tick := 0.0
 var stun_time := 0.0
-<<<<<<< Updated upstream
-=======
 var down_time := 0.0
 var down_side := 1.0
 var held := false
 var grapple: KaijuGrapple
->>>>>>> Stashed changes
 var fire: CPUParticles3D
 
 @onready var mesh: MeshInstance3D = $MeshInstance3D
@@ -183,6 +171,9 @@ func _ready() -> void:
 		display_name = "%s  [CAT %s - %s]" % [g.name, GameState.category_text(power), g.designation]
 
 	_apply_genome(power)
+	grapple = KaijuGrapple.new()
+	add_child(grapple)
+	grapple.setup(self)
 	max_health = health
 	health = maxf(max_health * float(g.get("health_frac", 1.0)), max_health * 0.05)
 
@@ -248,11 +239,8 @@ func _apply_genome(power: float) -> void:
 		attack_cooldown *= 1.15
 	attack_cooldown *= lerpf(1.0, 0.9, float(g.get("intelligence", 0.0)))
 
-<<<<<<< Updated upstream
-=======
 	crit_spots = KaijuModel.build(mesh, tail, g)
 	anim = KaijuAnimator.attach(self, mesh, tail)
->>>>>>> Stashed changes
 	mesh.scale = Vector3.ONE * sc
 	tail.scale = Vector3.ONE * sc
 	tail.position *= sc
@@ -265,9 +253,6 @@ func _apply_genome(power: float) -> void:
 
 # ---------- Queries used by other scripts ----------
 func is_winding_up() -> bool:
-<<<<<<< Updated upstream
-	return state == State.WINDUP or state == State.CHARGE
-=======
 	return state == State.WINDUP or state == State.CHARGE or grapple.winding_up()
 
 func incoming_kind() -> String:
@@ -281,7 +266,6 @@ func enter_grapple() -> void:
 func exit_grapple(_exposed: bool) -> void:
 	if state == State.GRAPPLE:
 		_enter(State.RECOVER)
->>>>>>> Stashed changes
 
 func behaviour_text() -> String:
 	var bits: Array = [KaijuGenome.PERSONALITIES[g.personality].label]
@@ -414,15 +398,12 @@ func _physics_process(delta: float) -> void:
 				flee_cd = 10.0
 				_enter(State.CHASE)
 
-<<<<<<< Updated upstream
-=======
 		State.GRAPPLE:
 			desired = grapple.tick(delta, dir, distance)
 			accel = 30.0
 			if desired.dot(dir) < 0.0:
 				face = dir
 
->>>>>>> Stashed changes
 	velocity.x = move_toward(velocity.x, desired.x, accel * delta)
 	velocity.z = move_toward(velocity.z, desired.z, accel * delta)
 
@@ -468,11 +449,8 @@ func _impact_structures(speed: float) -> void:
 		map.damage_structure(sid, dmg, "kaiju_impact")
 
 func _tick_timers(delta: float) -> void:
-<<<<<<< Updated upstream
-=======
 	grapple.tick_timers(delta)
 	slow_time = maxf(slow_time - delta, 0.0)
->>>>>>> Stashed changes
 	attack_timer -= delta
 	retreat_timer -= delta
 	state_timer -= delta
@@ -566,11 +544,7 @@ func _update_target(delta: float) -> void:
 
 func _nearest_boat() -> Node3D:
 	var best: Node3D = null
-<<<<<<< Updated upstream
-	var best_d := boat_notice_range
-=======
 	var best_d := boat_notice_range * lerpf(0.6, 1.0, CombatWeather.visibility())
->>>>>>> Stashed changes
 	for b in get_tree().get_nodes_in_group("boats"):
 		if not _valid(b) or b.kind == "navy":
 			continue
@@ -772,13 +746,6 @@ func _animate_strike() -> void:
 			tw.parallel().tween_property(mesh, "position:y", mesh_rest.y, 0.08)
 			tw.tween_property(mesh, "rotation:x", 0.0, 0.5).set_trans(Tween.TRANS_SINE)
 
-<<<<<<< Updated upstream
-# ---------- Attacks ----------
-func _hurt(node: Node3D, amount: float, stuns := false, kind := "") -> void:
-	if not _valid(node):
-		return
-	node.take_damage(amount * (1.2 if enraged else 1.0), stuns, kind)
-=======
 func _hurt(node: Node3D, amount: float, stuns := false, kind := "") -> String:
 	if not _valid(node):
 		return ""
@@ -819,20 +786,15 @@ func _hit_react(amount: float) -> void:
 	var tw := _new_pose_tween()
 	tw.tween_property(mesh, "rotation:x", deg_to_rad(10.0 * force), 0.07)
 	tw.tween_property(mesh, "rotation:x", 0.0, 0.3).set_trans(Tween.TRANS_SINE)
->>>>>>> Stashed changes
 
 func _strike(distance: float) -> void:
 	if distance <= attack_range * 1.3:
 		_hurt(target, attack_damage, false, "slam")
 		Fx.splash(global_position, 1.0)
 	else:
-<<<<<<< Updated upstream
-		print("Kaiju whiffed!")
-=======
 		var at := global_position - global_transform.basis.z * attack_range * 0.8
 		ImpactFx.water_burst(at, 1.0 * mesh.scale.y)
 		ImpactFx.sound("thud", at, 0.8)
->>>>>>> Stashed changes
 
 func _sweep_delayed() -> void:
 	await get_tree().create_timer(0.12).timeout
@@ -901,10 +863,7 @@ func _update_projectiles(delta: float) -> void:
 	for p in projectiles.duplicate():
 		var node: Node3D = p["node"]
 		p["life"] -= delta
-<<<<<<< Updated upstream
-=======
 		p["vel"] += CombatWeather.drift(delta, 0.4)
->>>>>>> Stashed changes
 		node.global_position += p["vel"] * delta
 		var hit := false
 		for v in _victims():
@@ -932,8 +891,6 @@ func _tick_crits(delta: float) -> void:
 			n.queue_free()
 			crits.erase(c)
 
-<<<<<<< Updated upstream
-=======
 func _targeting_online() -> bool:
 	if real_player == null or not real_player.has_method("targeting_online"):
 		return true
@@ -941,7 +898,6 @@ func _targeting_online() -> bool:
 		return false
 	return global_position.distance_to(real_player.global_position) <= CombatWeather.crit_spot_range()
 
->>>>>>> Stashed changes
 func _spawn_crit(life: float, force := "") -> void:
 	if crits.size() >= MAX_CRITS or dead or escaping:
 		return
@@ -1032,20 +988,14 @@ func take_damage(amount: float, dot := false, kind := "punch", hit_pos := Vector
 	if health <= 0.0:
 		die()
 		return
-<<<<<<< Updated upstream
-=======
 	if anim and not dot:
 		anim.play_hit_react(global_position - real_player.global_position, 0.3 + amount / max_health * 8.0)
->>>>>>> Stashed changes
 	if dot:
 		return
 
 	recent_damage += amount
-<<<<<<< Updated upstream
-=======
 	if grapple.holding() and amount >= max_health * 0.05:
 		grapple.on_kaiju_hit(true)
->>>>>>> Stashed changes
 	if kind != "naval":
 		since_hit = 0.0
 		hit_timer = 3.0
@@ -1069,12 +1019,8 @@ func take_damage(amount: float, dot := false, kind := "punch", hit_pos := Vector
 		apply_stun(1.2)
 		return
 
-<<<<<<< Updated upstream
-	# Defensive kaiju brace under sustained pressure
-=======
 	if amount >= max_health * 0.03:
 		_hit_react(amount)
->>>>>>> Stashed changes
 	if g.personality == "defensive" and brace_cd <= 0.0 and recent_damage > max_health * 0.1 \
 			and (state == State.CHASE or state == State.RECOVER):
 		brace_cd = 7.0
@@ -1131,8 +1077,6 @@ func _tick_status(delta: float) -> void:
 		stun_time -= delta
 		if stun_time <= 0.0:
 			flash_mat.albedo_color = Color(1, 0, 0, 0)
-<<<<<<< Updated upstream
-=======
 	if down_time > 0.0:
 		down_time -= delta * (0.5 if held else 1.0)
 		if down_time <= 0.0:
@@ -1185,7 +1129,6 @@ func on_parried(power: float) -> void:
 	var away := global_position - real_player.global_position
 	away.y = 0.0
 	shove(away.normalized() * 6.0 * power)
->>>>>>> Stashed changes
 
 func apply_burn(dps: float, duration: float) -> void:
 	if dead:
