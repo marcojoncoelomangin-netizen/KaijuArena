@@ -514,7 +514,11 @@ func finish_fight(won: bool) -> void:
 	elif ejecting_idx == -1 and won:
 		for p in pilots:
 			p.bond = minf(p.bond + 3.0, 100.0)         # fought it out together
-
+	elif ejecting_idx == -1 and won:
+		for p in pilots:
+			p.bond = minf(p.bond + 3.0, 100.0)         # fought it out together
+	if GameState.arena_active and GameState.life != null:
+		GameState.life.capture_crew(self)
 # ---------- Helpers ----------
 func _line(event: String, p: Pilot) -> String:
 	var table: Dictionary = LINES[event]

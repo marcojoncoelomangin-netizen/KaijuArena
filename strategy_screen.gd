@@ -9,12 +9,13 @@ var db_selected := -1
 var actions: VBoxContainer
 var view := "command"
 var selected_city := ""
-var pick_target: Pilot = null
+var pilot_views: PilotViews
 
 func _ready() -> void:
 	Game.enter_menu()
 	if not GameState.campaign_active:
 		GameState.new_game()
+	pilot_views = PilotViews.new(self)
 	GameState.changed.connect(_refresh)
 
 	var root := Control.new()
@@ -37,14 +38,12 @@ func _ready() -> void:
 	row.add_theme_constant_override("separation", 8)
 	margin.add_child(row)
 
-	# Left column: the map, with its own reserved space (nothing can overlap it)
 	var map := preload("res://map_view.gd").new()
 	map.custom_minimum_size = Vector2(240, 0)
 	map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map.city_clicked.connect(_on_city_clicked)
 	row.add_child(map)
 
-	# Right column: status text on top, buttons below
 	var side_col := VBoxContainer.new()
 	side_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side_col.add_theme_constant_override("separation", 6)
@@ -63,7 +62,8 @@ func _ready() -> void:
 	actions = VBoxContainer.new()
 	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(actions)
-	if not GameState.game_over: SaveGame.save()
+	if not GameState.game_over:
+		SaveGame.save()
 
 	_refresh()
 
@@ -80,7 +80,6 @@ func _set_view(v: String) -> void:
 func _refresh() -> void:
 	var gs := GameState
 
-	# ---------- Info panel ----------
 	var t := "[b]%s[/b]\n" % gs.clock_text()
 	t += "Funds: %d    Confidence: %d%%\n\n" % [int(gs.funds), int(gs.confidence)]
 	t += "Kaiju threat: %s (x%.2f)\n" % [gs.threat_label(), gs.threat_level()]
@@ -100,7 +99,7 @@ func _refresh() -> void:
 	for id in gs.domes:
 		var d: Dictionary = gs.domes[id]
 		t += "%s: fund %d, bay Lv%d\n" % [d.name, int(d.fund), d.bay]
-	
+
 	var eco := gs.eco
 	t += "\n[b]RESEARCH[/b]\n"
 	if eco.current != "":
@@ -114,7 +113,7 @@ func _refresh() -> void:
 			mats.append("%d %s" % [int(eco.materials[m]), Economy.MATERIALS[m].name])
 	if not mats.is_empty():
 		t += "Materials: " + ", ".join(mats) + "\n"
-		
+
 	t += "\n[b]ACTIVE KAIJU[/b]\n"
 	for a in gs.open_alerts():
 		t += "%s at %s: power x%.2f" % [a.kaiju_name, a.city_name, gs.kaiju_power(a, gs.clock)]
@@ -125,7 +124,6 @@ func _refresh() -> void:
 		t += m + "\n"
 	info.text = t
 
-	# ---------- Action panel ----------
 	for c in actions.get_children():
 		c.queue_free()
 
@@ -135,10 +133,14 @@ func _refresh() -> void:
 		_button("Main Menu", Game.to_menu)
 		return
 
-	if view == "domes":
-		_build_domes()
+	if not gs.events.queue.is_empty():
+		pilot_views.build_event()
 		return
+
 	match view:
+		"domes":
+			_build_domes()
+			return
 		"db":
 			_build_db()
 			return
@@ -157,13 +159,19 @@ func _refresh() -> void:
 		"black":
 			_build_black()
 			return
-	if view == "pilots":
-		_build_pilots()
-		return
-	if view == "pick":
-		_build_pick()
-		return
-	# Fights waiting to be resolved
+		"pilots":
+			pilot_views.build_roster()
+			return
+		"pilot":
+			pilot_views.build_pilot()
+			return
+		"activity":
+			pilot_views.build_activity()
+			return
+		"recruit":
+			pilot_views.build_recruit()
+			return
+
 	for j in gs.pending_fights():
 		if j.target.get("scav", false):
 			_label("%s is at the salvage site at %s%s." % [j.name, j.target.city_name,
@@ -176,7 +184,6 @@ func _refresh() -> void:
 		_button("Auto-resolve", gs.auto_resolve.bind(j))
 		_button("Play fight", gs.start_arena_fight.bind(j))
 
-	# Dispatching, only for the city clicked on the map
 	if gs.pending_fights().is_empty():
 		if selected_city == "":
 			_label("Click a pulsing city on the map to respond.")
@@ -206,6 +213,7 @@ func _refresh() -> void:
 				else:
 					_label("That site is clear. Click another city.")
 		_button("Advance time", gs.advance)
+
 	var picks := gs.pending_picks_total()
 	_button("Pilots%s" % (" (%d new!)" % picks if picks > 0 else ""), _set_view.bind("pilots"))
 	for j in gs.jaegers:
@@ -460,77 +468,7 @@ func _button(text: String, callback: Callable, disabled := false) -> void:
 	if callback.is_valid():
 		b.pressed.connect(callback)
 	actions.add_child(b)
-# ---------- Pilots view ----------
-func _build_pilots() -> void:
-	var gs := GameState
-	_label("PILOTS & DRIFT")
-	for j in gs.living_jaegers():
-		var sync := "SYNCED" if j.drift >= Jaeger.DRIFT_FULL else "low drift"
-		_label("%s\nDrift %d%% (%s)" % [j.name, int(j.drift), sync])
-		for p in j.pilots:
-			_pilot_block(p)
-		for id in j.trait_ids():
-			var s: float = j.trait_strength(id)
-			_label("  Active: %s x%.2f" % [Pilot.TRAITS[id].name, s])
-	if not gs.reserve_pilots.is_empty():
-		_label("RESERVE PILOTS (survivors)")
-		for p in gs.reserve_pilots:
-			_pilot_block(p)
-	_button("Back", _set_view.bind("command"))
 
-func _pilot_block(p: Pilot) -> void:
-	var names := []
-	for id in p.traits:
-		names.append(Pilot.TRAITS[id].name)
-	var traits_text: String = ", ".join(names) if not names.is_empty() else "no traits"
-	var xp_text: String = "MAX" if p.level >= Pilot.MAX_LEVEL else "%d/%d XP" % [int(p.xp), int(p.xp_needed())]
-	var t := "  %s  Lv%d (%s)  [%s]\n" % [p.name, p.level, xp_text, p.personality_name()]
-	t += "  Courage %d  Loyalty %d  Ambition %d\n" % [int(p.courage), int(p.loyalty), int(p.ambition)]
-	t += "  Solo proficiency %d   Fatigue %d%%   Fights %d\n" % [int(p.proficiency), int(p.fatigue), p.fights]
-	t += "  Feels: %s toward partner (bond %d)\n" % [p.mood(), int(p.bond)]
-	if p.last_memory_text() != "":
-		t += "  Remembers: %s\n" % p.last_memory_text()
-	t += "  Traits: " + traits_text
-	_label(t)
-	if p.pending_picks > 0:
-		_button("Choose trait: %s (%d)" % [p.name, p.pending_picks], _start_pick.bind(p))
-
-func _start_pick(p: Pilot) -> void:
-	pick_target = p
-	view = "pick"
-	_refresh()
-
-func _build_pick() -> void:
-	var p := pick_target
-	if p == null or p.pending_picks <= 0:
-		view = "pilots"
-		_build_pilots()
-		return
-
-	# Find the partner so we can tell the player what a shared trait would do
-	var partner: Pilot = null
-	for j in GameState.jaegers:
-		if j.pilots.has(p):
-			for q in j.pilots:
-				if q != p:
-					partner = q
-
-	_label("Choose a trait for %s" % p.name)
-	for id in Pilot.TRAITS:
-		if p.traits.has(id):
-			continue
-		var note := "Only you: half strength until your partner has it too."
-		if partner != null and partner.traits.has(id):
-			note = "Your partner has it: full strength if drift is %d+." % int(Jaeger.DRIFT_FULL)
-		_label("%s\n%s\n%s" % [Pilot.TRAITS[id].name, Pilot.describe(id), note])
-		_button("Take " + Pilot.TRAITS[id].name, _take_trait.bind(p, id))
-	_button("Cancel", _set_view.bind("pilots"))
-
-func _take_trait(p: Pilot, id: String) -> void:
-	view = "pilots"
-	pick_target = null
-	GameState.pick_trait(p, id)
-	_refresh()	
 func _save_game() -> void:
 	if SaveGame.save():
 		GameState._log("Game saved.")

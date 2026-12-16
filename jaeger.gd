@@ -166,6 +166,25 @@ func parts_short() -> String:
 	return "HD%d RX%d LA%d RA%d LL%d RL%d" % [int(parts.head), int(parts.torso),
 		int(parts.arm_l), int(parts.arm_r), int(parts.leg_l), int(parts.leg_r)]
 
+func link_pilots() -> void:
+	if pilots.size() >= 2:
+		var a: Pilot = pilots[0]
+		var b: Pilot = pilots[1]
+		Pilot.meet(a, b)
+		a.partner_uid = b.uid
+		b.partner_uid = a.uid
+		var d: float = maxf(float(a.relation(b).drift), drift)
+		a.relation(b).drift = d
+		b.relation(a).drift = d
+		drift = d
+	elif pilots.size() == 1:
+		pilots[0].partner_uid = ""
+
+func pair_relation() -> Dictionary:
+	if pilots.size() < 2:
+		return {}
+	return pilots[0].relation(pilots[1])
+
 func trait_ids(list: Array = []) -> Array:
 	var src: Array = list if not list.is_empty() else pilots
 	var ids := []
@@ -188,9 +207,14 @@ func trait_strength(id: String, list: Array = []) -> float:
 	return 1.0 if drift >= DRIFT_FULL else DRIFT_LOW_SHARED
 
 func bonus(key: String, list: Array = []) -> float:
+	var src: Array = list if not list.is_empty() else pilots
 	var total := 0.0
-	for id in trait_ids(list):
+	for id in trait_ids(src):
 		var fx: Dictionary = Pilot.TRAITS[id].fx
 		if fx.has(key):
-			total += float(fx[key]) * trait_strength(id, list)
+			total += float(fx[key]) * trait_strength(id, src)
+	if src.size() == 2:
+		var v: String = str(src[0].relation(src[1]).get("veteran", ""))
+		if v != "" and Pilot.VETERAN_TRAITS.has(v):
+			total += float(Pilot.VETERAN_TRAITS[v].fx.get(key, 0.0))
 	return total

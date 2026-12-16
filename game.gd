@@ -19,7 +19,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			resume()
 		else:
 			pause()
-			
+
 # ---------- State ----------
 func reset() -> void:
 	Engine.time_scale = 1.0
@@ -35,7 +35,7 @@ func begin_fight() -> void:
 	in_fight = true
 	intro = true                      # cleared by DeployIntro when the drop finishes
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	
+
 func enter_menu() -> void:            # called by menus and the strategy screen
 	reset()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -66,21 +66,19 @@ func end_fight(won: bool, outcome := "") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	var p = get_tree().get_first_node_in_group("player")
-	var scorched: bool = p != null and p.overload_used and not p.exploded
 	var escaped := outcome == "escaped"
 	var melted := outcome == "meltdown"
 
 	if GameState.arena_active:
-		var scav: bool = GameState.arena_scav
-		var hull: float = p.health if ((won or scav or escaped) and p) else 0.0
+		var hull: float = p.health if ((won or GameState.arena_scav or escaped) and p) else 0.0
 		GameState.finish_arena(won, hull, outcome)
-		if scav:
-			if won:
-				_open_overlay("SALVAGE COMPLETE", "The crew is hauling the samples aboard.",
-					[["Return to Command", to_command]])
-			else:
-				_open_overlay("SALVAGE FAILED", "The samples were lost.",
-					[["Return to Command", to_command]])
+		if not GameState.last_summary.is_empty():
+			_open_recap(GameState.last_summary, to_command)
+			return
+		if GameState.arena_scav:
+			_open_overlay("SALVAGE COMPLETE" if won else "SALVAGE FAILED",
+				"The crew is hauling the samples aboard." if won else "The samples were lost.",
+				[["Return to Command", to_command]])
 		elif melted:
 			_open_overlay("REACTOR MELTDOWN", "The Jaeger is lost. Both pilots died in the meltdown.",
 				[["Return to Command", to_command]])
@@ -89,7 +87,7 @@ func end_fight(won: bool, outcome := "") -> void:
 				[["Return to Command", to_command]])
 		elif won:
 			var sub := "Jaeger hull at %d%%." % int(hull)
-			if scorched:
+			if p != null and p.overload_used and not p.exploded:
 				sub = "The overload scorched the Jaeger. Expect severe, expensive repairs."
 			_open_overlay("VICTORY", sub, [["Return to Command", to_command]])
 		else:
@@ -107,6 +105,14 @@ func end_fight(won: bool, outcome := "") -> void:
 	else:
 		_open_overlay("JAEGER DOWN", "Pilot signal lost.", [["Try Again", restart], ["Main Menu", to_menu]])
 
+func _open_recap(summary: Dictionary, done: Callable) -> void:
+	_close_overlay()
+	overlay = CanvasLayer.new()
+	overlay.layer = 50
+	add_child(overlay)
+	var recap := BattleRecap.new()
+	overlay.add_child(recap)
+	recap.setup(summary, done)
 
 # ---------- Scene changes ----------
 func start_fight() -> void:           # Quick Fight from the main menu

@@ -25,6 +25,9 @@ var k_status: Label
 var k_fill := StyleBoxFlat.new()
 var k_cur := 0.0
 var k_max := 0.0
+var bal_label: Label
+var bal_bar: ProgressBar
+var bal_fill := StyleBoxFlat.new()
 
 # ---------- Crew and gear ----------
 var crew: Crew
@@ -80,6 +83,7 @@ func _ready() -> void:
 	_build_crew_panel()
 	_build_parts_panel()
 	_build_overload_panel()
+	_build_balance_panel()
 
 	# Aiming reticle for critical points
 	var reticle := Label.new()
@@ -371,10 +375,35 @@ func _on_blast() -> void:
 	blast_flash.modulate.a = 1.0
 	create_tween().tween_property(blast_flash, "modulate:a", 0.0, 0.6).set_delay(0.15)
 
+func _build_balance_panel() -> void:
+	var margin := MarginContainer.new()
+	add_child(margin)
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_top", 62)     # raise or lower to sit under your stamina bar
+	var box := VBoxContainer.new()
+	margin.add_child(box)
+	bal_label = Label.new()
+	box.add_child(bal_label)
+	bal_bar = ProgressBar.new()
+	bal_bar.custom_minimum_size = Vector2(140, 8)
+	bal_bar.show_percentage = false
+	bal_bar.max_value = 100.0
+	bal_bar.add_theme_stylebox_override("fill", bal_fill)
+	bal_bar.add_theme_stylebox_override("background", back)
+	box.add_child(bal_bar)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+
 # ---------- Per-frame updates ----------
 func _process(delta: float) -> void:
 	if player_ref == null:
 		return
+	var dyn = player_ref.get("dyn")
+	if dyn != null and bal_bar != null:
+		bal_bar.value = dyn.stability
+		bal_label.text = "STEADINESS  %s%s" % [JaegerDynamics.BAL_NAMES[int(dyn.bal)],
+			"  [BRACING]" if dyn.bracing else ""]
+		var cols := [Color.LIME_GREEN, Color.GOLD, Color.ORANGE_RED, Color.RED]
+		bal_fill.bg_color = cols[int(dyn.bal)]
 	var t := Time.get_ticks_msec() * 0.001
 
 	# Kaiju name plus its current behaviour (personality, mood, bracing, fleeing)

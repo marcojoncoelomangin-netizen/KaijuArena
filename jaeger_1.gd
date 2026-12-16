@@ -334,7 +334,7 @@ func apply_loadout() -> void:
 		hull_regen = lerpf(0.5, 1.0, jg.hull / 100.0)
 		var fat := 0.0
 		for p in active:
-			fat += p.fatigue
+			fat += p.fatigue * (1.0 - clampf(p.own_bonus("fatigue_resist"), 0.0, 0.9))
 		fatigue_mult = 1.0 - (fat / active.size()) / 100.0 * 0.25
 
 	var drift_k := clampf(crew.pair_drift() / 100.0, 0.0, 1.0)
@@ -434,9 +434,11 @@ func _physics_process(delta: float) -> void:
 		dash_cd -= delta
 		evade_timer -= delta
 		regen_delay -= delta
+		dyn.tick(delta, Input.is_action_pressed("brace"))  
 		_handle_dash()
 	_move(delta)
 	if not dead:
+		melee.tick(delta) 
 		_handle_punches(delta)
 		_update_stamina(delta)
 		_tick_overload(delta)
@@ -445,7 +447,7 @@ func _physics_process(delta: float) -> void:
 
 func _move(delta: float) -> void:
 	var input_dir := Vector2.ZERO
-	if stun_timer <= 0.0 and not dead and not Game.intro:
+	if stun_timer <= 0.0 and not dead and not Game.intro and not crew_lost and dyn.can_control():
 		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	if gear.rooted():
@@ -500,7 +502,8 @@ func _impact_structures(speed: float) -> void:
 func _handle_dash() -> void:
 	if gear.rooted():
 		return
-	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0:
+	if stun_timer > 0.0 or dash_cd > 0.0 or dash_timer > 0.0 or not dyn.can_control() \
+			or dyn.bracing or melee.hold > 0.0:
 		return
 	if not Input.is_action_just_pressed("dash") or stamina < dash_cost:
 		return
@@ -560,7 +563,7 @@ func _handle_punches(delta: float) -> void:
 		fists[side].visible = not locked and not gear.fist_hidden(side)
 		if locked:
 			continue
-		if blocking or not can_act:
+		if blocking or not can_act or (melee.busy() and melee.hold <= 0.0):
 			continue
 		if Input.is_action_just_pressed("punch_" + side) and cooldowns[side] <= 0.0 \
 				and gear.can_use_weapon(side):
@@ -645,6 +648,7 @@ func _update_camera(delta: float) -> void:
 	if legs < 0.7:
 		camera.rotation.z += sin(Time.get_ticks_msec() * 0.006) * (0.7 - legs) * 0.08
 	trauma = maxf(trauma - shake_decay * delta, 0.0)
+	camera.rotation += dyn.camera_rotation()
 	camera.position = bob_offset + shake_offset
 
 func _on_footstep() -> void:

@@ -82,12 +82,16 @@ var announced_species: Array = []
 var pending_report := {}
 var arena_kaiju: Node = null
 var meltdown_kill := false
+var last_summary := {}
+var last_mission := {}
 
 var next_alert_time := 0.0
 var next_payday := 24.0
 var alert_counter := 0
 
 var eco: Economy
+var life: PilotLife
+var events: CampaignEvents
 
 # ---------- Arena handoff ----------
 var campaign_active := false
@@ -105,9 +109,10 @@ var arena_weather := "clear"          # Weather.TYPES id for the current fight
 var arena_time := "day"               # Weather.TIMES id for the current fight
 var arena_wind := 0.0
 
-
 func _ready() -> void:
 	eco = Economy.new(self)
+	life = PilotLife.new(self)
+	events = CampaignEvents.new(self)
 
 # Quick Fight has every feature; campaign fights need the research
 func feature(id: String) -> bool:
@@ -145,6 +150,7 @@ func finish_arena(won: bool, hull_left: float, outcome := "") -> void:
 	arena_active = false
 	arena_scav = false
 	arena_jaeger = null
+	last_summary = {}
 	if j == null:
 		arena_kaiju = null
 		return
@@ -153,7 +159,6 @@ func finish_arena(won: bool, hull_left: float, outcome := "") -> void:
 		_log("Civilian and naval losses during the fight: confidence -%d." % int(arena_boat_penalty))
 	arena_boat_penalty = 0.0
 
-	# What the kaiju went through (health, damage types, abilities seen)
 	pending_report = {}
 	if not was_scav and arena_kaiju != null and is_instance_valid(arena_kaiju):
 		pending_report = arena_kaiju.report()
@@ -162,6 +167,8 @@ func finish_arena(won: bool, hull_left: float, outcome := "") -> void:
 	var pl = get_tree().get_first_node_in_group("player")
 	var meltdown: bool = outcome == "meltdown" or (pl != null and pl.get("exploded") == true)
 	if pl != null and pl.get("crew") != null:
+		if not life.fight_info.has("pilots"):
+			life.capture_crew(pl.crew)
 		pl.crew.finish_fight(won)
 		for line in pl.crew.story:
 			_log(line)
@@ -187,7 +194,7 @@ func finish_arena(won: bool, hull_left: float, outcome := "") -> void:
 	else:
 		resolve_fight(j, won, hull_left, outcome)
 	meltdown_kill = false
-	
+
 # ---------- New game ----------
 func new_game() -> void:
 	campaign_active = true
@@ -203,6 +210,8 @@ func new_game() -> void:
 	game_over_reason = ""
 	alerts.clear()
 	messages.clear()
+	last_summary = {}
+	last_mission = {}
 	next_payday = 24.0
 	next_alert_time = 14.0
 	alert_counter = 0
@@ -221,6 +230,9 @@ func new_game() -> void:
 	for j in jaegers:
 		_assign_pilots(j)
 	eco.reset()
+	life.reset()
+	life.refresh_recruits(true)
+	events.reset()
 
 	kaiju_db.clear()
 	kaiju_counter = 0
@@ -284,7 +296,7 @@ func advance() -> void:
 		return
 	for j in jaegers:
 		if j.status == Jaeger.Status.ON_SITE:
-			_send_home(j)          # no salvage decision was made: the Jaeger heads home
+			_send_home(j)
 	var t := _next_event_time()
 	var elapsed := t - clock
 	confidence -= UNOPPOSED_DRAIN * elapsed * open_alerts().size()
@@ -295,7 +307,10 @@ func advance() -> void:
 	_check_new_species()
 	eco.tick(elapsed)
 	_rest_pilots(elapsed)
+	life.rest(elapsed)
+	life.refresh_recruits()
 	_process_events()
+	events.tick(elapsed)
 	_retry_repairs()
 	_check_game_over()
 	changed.emit()
@@ -320,12 +335,13 @@ func _auto_part_damage(j: Jaeger, amount: float) -> void:
 	for k in ids.slice(0, 3):
 		j.parts[k] = maxf(float(j.parts[k]) - amount * randf_range(0.3, 0.9), 0.0)
 
-# The arena calls this too, so playing and auto-resolving share all consequences.
 func resolve_fight(j: Jaeger, won: bool, hull_left: float, outcome := "") -> void:
 	var rep := pending_report
 	pending_report = {}
-	
+
 	var alert: Dictionary = j.target
+	life.open_summary(j, alert, won, outcome, false)
+
 	j.hull = clampf(hull_left, 0.0, 100.0)
 	var hours_open: float = clock - alert.spawn_time
 
@@ -361,6 +377,7 @@ func resolve_fight(j: Jaeger, won: bool, hull_left: float, outcome := "") -> voi
 		else:
 			_send_home(j)
 	_update_kaiju(alert, j, won, outcome, rep)
+	life.close_summary(j, j.hull)
 	j.target = null
 
 	_check_game_over()
@@ -377,6 +394,7 @@ func _send_home(j: Jaeger) -> void:
 # ---------- Salvage escort results ----------
 func _finish_scav(j: Jaeger, success: bool, hull_left: float) -> void:
 	var site: Dictionary = j.target
+	life.open_summary(j, site, success, "", true)
 	j.hull = clampf(hull_left, 0.0, 100.0)
 	eco.finish_escort(site, success)
 	if j.hull <= 0.0:
@@ -388,8 +406,11 @@ func _finish_scav(j: Jaeger, success: bool, hull_left: float) -> void:
 	else:
 		for p in j.pilots:
 			p.ejected = false
-			p.add_xp(40.0)
+			var share := life.xp_share(p, 40.0)
+			var lv := p.add_xp(share)
+			life.note_xp(p, share, lv)
 		_send_home(j)
+	life.close_summary(j, j.hull)
 	j.target = null
 	_check_game_over()
 	changed.emit()
@@ -600,8 +621,8 @@ func _assign_pilots(j: Jaeger) -> void:
 	j.pilots.append(Pilot.new())
 	j.pilots.append(Pilot.new())
 	j.drift = randf_range(45.0, 80.0)
+	j.link_pilots()
 
-# New Jaegers take pilots from the reserve pool first
 func staff_jaeger(j: Jaeger) -> void:
 	j.pilots.clear()
 	while j.pilots.size() < 2:
@@ -613,23 +634,29 @@ func staff_jaeger(j: Jaeger) -> void:
 		else:
 			j.pilots.append(Pilot.new())
 	j.drift = randf_range(40.0, 70.0)
+	j.link_pilots()
 
 func pick_trait(p: Pilot, id: String) -> void:
-	if p.pending_picks <= 0 or p.traits.size() >= Pilot.MAX_TRAITS \
-			or p.traits.has(id) or not Pilot.TRAITS.has(id):
+	if not p.take_trait(id):
 		return
-	p.traits.append(id)
-	p.pending_picks -= 1
-	_log("%s gained %s." % [p.name, Pilot.TRAITS[id].name])
+	_log("%s gained %s." % [p.name, Pilot.trait_info(id).name])
+	changed.emit()
+
+func pick_prestige(p: Pilot, id: String) -> void:
+	if not p.take_prestige(id):
+		return
+	_log("%s took Prestige trait %s." % [p.name, Pilot.trait_info(id).name])
 	changed.emit()
 
 func pending_picks_total() -> int:
 	var n := 0
-	for j in living_jaegers():
-		for p in j.pilots:
-			n += p.pending_picks
-	for p in reserve_pilots:
+	for p in life.all_pilots():
 		n += p.pending_picks
+		if p.prestige_unlocked and p.prestige == "":
+			n += 1
+	for j in living_jaegers():
+		if not life.pending_veteran(j).is_empty():
+			n += 1
 	return n
 
 func _award_xp(j: Jaeger, won: bool, alert: Dictionary) -> void:
@@ -641,7 +668,10 @@ func _award_xp(j: Jaeger, won: bool, alert: Dictionary) -> void:
 	bond_avg /= maxf(float(j.pilots.size()), 1.0)
 	j.drift = clampf(j.drift + (5.0 if won else 2.0) + (bond_avg - 50.0) * 0.08, 0.0, 100.0)
 	for p in j.pilots:
-		if p.add_xp(amount) > 0:
+		var share := life.xp_share(p, amount)
+		var lv := p.add_xp(share)
+		life.note_xp(p, share, lv)
+		if lv > 0:
 			_log("%s reached level %d.%s" % [p.name, p.level,
 				" Trait choice available!" if p.pending_picks > 0 else ""])
 
@@ -649,15 +679,18 @@ func _resolve_pilot_fates(j: Jaeger) -> void:
 	for p in j.pilots:
 		if meltdown_kill:
 			confidence = maxf(confidence - 5.0, 0.0)
+			life.note_fate(p, true)
 			_log("%s was killed in the reactor meltdown. Confidence -5." % p.name)
 			continue
 		var was_ejected: bool = p.ejected
 		p.ejected = false
 		if not was_ejected and randf() < PILOT_DEATH_CHANCE:
 			confidence = maxf(confidence - 5.0, 0.0)
+			life.note_fate(p, true)
 			_log("%s was killed when %s went down. Confidence -5." % [p.name, j.name])
 		else:
 			reserve_pilots.append(p)
+			life.note_fate(p, false)
 			_log("%s survived%s." % [p.name, " by ejecting" if was_ejected else ""])
 
 func _auto_eject(j: Jaeger) -> void:
@@ -697,7 +730,7 @@ func _spawn_alert() -> void:
 		var last: String = g.area
 		var elsewhere: Array = free.filter(func(cid): return cid != last)
 		if not elsewhere.is_empty():
-			free = elsewhere                       # it strikes somewhere new
+			free = elsewhere
 		power = float(g.base_power) * (1.0 + 0.06 * float(g.escapes))
 	else:
 		power = minf(randf_range(0.8, 1.5) * (1.0 + (threat_level() - 1.0) * 0.3), 2.4)
@@ -736,7 +769,6 @@ func _spawn_alert() -> void:
 	else:
 		_log("ALERT: %s makes landfall at %s (%s)!" % [
 			alert.kaiju_name, alert.city_name, AREA_TYPES[area.type].label])
-
 
 # ---------- Game over and log ----------
 func _check_game_over() -> void:
@@ -825,7 +857,6 @@ func _update_kaiju(alert: Dictionary, j: Jaeger, won: bool, outcome: String, rep
 	else:
 		_hist(g, "fought %s at %s and was driven back" % [j.name, alert.city_name])
 
-# The kaiju leaves the encounter, heals, and returns later somewhere else
 func _withdraw(alert: Dictionary, g: Dictionary, how: String, collateral: float) -> void:
 	alert.resolved = true
 	alert.assigned = null
@@ -842,7 +873,6 @@ func _withdraw(alert: Dictionary, g: Dictionary, how: String, collateral: float)
 	if note != "":
 		_log("Analysis of %s: %s." % [g.designation, note])
 
-# Auto-resolve has no arena, so invent a plausible report from the Jaeger's loadout
 func _synthetic_report(j: Jaeger, alert: Dictionary, won: bool) -> Dictionary:
 	var dmg := {}
 	var kinds := {"fist": "punch", "plasma": "plasma", "sword": "blade"}
