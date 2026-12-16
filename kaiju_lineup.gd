@@ -11,8 +11,8 @@ const LINEUP := [
 
 # Camera shots: [name, eye, target]
 const SHOTS := [
-	["lineup", Vector3(0, 12, -78), Vector3(0, 9, 0)],
-	["lineup_34", Vector3(-50, 16, -58), Vector3(0, 9, 0)],
+	["lineup", Vector3(0, 13, -82), Vector3(0, 10, 0)],
+	["lineup_34", Vector3(-52, 18, -62), Vector3(0, 10, 0)],
 ]
 
 var cam: Camera3D
@@ -86,8 +86,8 @@ func _capture() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var shots: Array = SHOTS
 	if _arg("only", "") != "":
-		shots = [["front", Vector3(0, 12, -40), Vector3(0, 9, 0)], ["34", Vector3(-30, 14, -30), Vector3(0, 9, 0)],
-			["side", Vector3(-44, 11, 2), Vector3(0, 9, 3)]]
+		shots = [["front", Vector3(0, 13, -46), Vector3(0, 10, 0)], ["34", Vector3(-34, 16, -34), Vector3(0, 10, 0)],
+			["side", Vector3(-48, 12, 3), Vector3(0, 10, 3)]]
 	for s in shots:
 		cam.position = s[1]
 		cam.look_at(s[2])

@@ -25,7 +25,7 @@ static func build(body: MeshInstance3D, tail_pivot: Node3D, g: Dictionary, plan:
 	var pal := _palette(rng, take_of(plan))
 	var spots: Array = _bruiser(body, tail_pivot, g, rng, pal, lseed) if plan == "brute" \
 		else _titan(body, tail_pivot, g, rng, pal, lseed)
-	body.set_meta("mats", [pal.body, pal.belly, pal.dark, pal.plate, pal.spine, pal.bone])
+	body.set_meta("mats", [pal.body, pal.belly, pal.dark, pal.plate, pal.spine, pal.bone, pal.fin])
 	body.set_meta("eye_mat", pal.eye)
 	body.set_meta("plan", plan)
 	return spots
@@ -125,6 +125,9 @@ static func _bruiser(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: Rando
 		KaijuModel._spike(n_head, head + Vector3(s * hs.x * 0.62, hs.y * 0.55, 0.6),
 			head + Vector3(s * hs.x * 0.95, hs.y * 0.7, 2.4), 0.35, pal.bone)
 	_face(n_head, n_jaw, head, hs, pal, 2, true)
+	# Smaller swept-back fans behind the jaw, so they frame the head without hiding the hump.
+	for s in [-1.0, 1.0]:
+		_fan(n_head, head + Vector3(s * hs.x * 0.5, hs.y * 0.2, hs.z * 0.3), s, 6, 5.6, 10.0, 110.0, 50.0, pal)
 
 	# ---- Dorsal slabs from hump to tail root ----
 	var dr := KaijuModel._frng(lseed, "retro_dorsal")
@@ -237,6 +240,9 @@ static func _titan(body: Node3D, tail_pivot: Node3D, g: Dictionary, rng: RandomN
 	KaijuModel._box(n_head, hs, head, Vector3(deg_to_rad(6.0), 0, 0), pal.body)
 	KaijuModel._box(n_head, Vector3(hs.x * 0.7, hs.y * 0.6, hs.z * 0.5), head + Vector3(0, -0.1, -hs.z * 0.6), Vector3(deg_to_rad(8.0), 0, 0), pal.body)
 	_face(n_head, n_jaw, head, hs, pal, 1, false)
+	# Trespasser-style fans: big ribbed fins flaring back and out from each side of the skull.
+	for s in [-1.0, 1.0]:
+		_fan(n_head, head + Vector3(s * hs.x * 0.45, hs.y * 0.3, hs.z * 0.3), s, 7, 6.8, 5.0, 115.0, 28.0, pal)
 	if KaijuModel.has_feature(g, "horns"):
 		for s in [-1.0, 1.0]:
 			KaijuModel._spike(n_head, head + Vector3(s * hs.x * 0.4, hs.y * 0.45, 0.4), head + Vector3(s * hs.x * 0.6, hs.y * 1.2, 2.0), 0.3, pal.bone)
@@ -304,6 +310,38 @@ static func _face(n_head: Node3D, n_jaw: Node3D, c: Vector3, hs: Vector3, pal: D
 		for s in [-1.0, 1.0]:
 			var b := c + Vector3(s * hs.x * 0.5, -hs.y * 0.5, -hs.z * 0.5)
 			KaijuModel._spike(n_jaw, b, b + Vector3(s * 0.3, 1.5, -0.4), 0.3, pal.bone)
+
+# Fan fin: bone ribs radiating from one base point, back and up-and-out to side s, with
+# webbing panels between them. Ribs sweep from a_min (straight back) to a_max (flared out);
+# tilt raises the flare direction from sideways (0) toward straight up (90), so the fan
+# stands up like a sail instead of lying flat. The flared ribs are shortest, like a hand fan.
+static func _fan(parent: Node3D, base: Vector3, s: float, ribs: int, length: float,
+		a_min: float, a_max: float, tilt: float, pal: Dictionary) -> void:
+	var flare := Vector3(s * cos(deg_to_rad(tilt)), sin(deg_to_rad(tilt)), 0.0)
+	var dirs: Array = []
+	var lens: Array = []
+	for i in ribs:
+		var a := deg_to_rad(lerpf(a_min, a_max, float(i) / (ribs - 1)))
+		dirs.append((Vector3.BACK * cos(a) + flare * sin(a)).normalized())
+		lens.append(length * (1.0 - 0.4 * pow(float(i) / (ribs - 1), 1.5)))
+	for i in ribs:
+		var d: Vector3 = dirs[i]
+		var ln: float = lens[i]
+		KaijuModel._limb(parent, base, base + d * ln * 0.85, 0.24, pal.bone)
+		KaijuModel._spike(parent, base + d * ln * 0.8, base + d * ln * 1.12, 0.26, pal.bone)
+		if i == ribs - 1:
+			continue
+		var d2: Vector3 = dirs[i + 1]
+		var ln2: float = minf(ln, lens[i + 1])
+		var y := (d + d2).normalized()
+		var x := d.cross(d2).normalized()
+		var z := x.cross(y)
+		var width := (d - d2).length() * ln2
+		# Web panel widens toward the rim: two stacked slabs.
+		KaijuModel._box(parent, Vector3(0.22, ln2 * 0.45, width * 0.3), base + y * ln2 * 0.25, Vector3.ZERO, pal.fin, Basis(x, y, z))
+		KaijuModel._box(parent, Vector3(0.22, ln2 * 0.5, width * 0.72), base + y * ln2 * 0.66, Vector3.ZERO, pal.fin, Basis(x, y, z))
+	# Glowing slit along the fan root.
+	_seam(parent, base + dirs[ribs / 2] * 0.8, Vector3(0.3, 1.4, 0.3), KaijuModel._basis_along(dirs[ribs / 2]), pal.glow)
 
 # Jagged slab plate: a tall thin box plus a spike tip, leaning back along the spine.
 static func _plate(parent: Node3D, c: Vector3, h: float, out: Vector3, tilt: Basis, row: int,
@@ -374,6 +412,9 @@ static func _palette(rng: RandomNumberGenerator, take: String) -> Dictionary:
 		"plate": KaijuModel._mat(Color.from_hsv(h + 0.05, s * 0.5, v * 1.9), grime),
 		"spine": KaijuModel._mat(Color.from_hsv(h, s * 0.4, v * 1.3), grime),
 		"bone": KaijuModel._mat(Color.from_hsv(0.11, 0.18, 0.55), grime),
+		# Fan membrane: a touch of the glow colour bleeding through, so fins read against fog.
+		"fin": KaijuModel._mat(Color.from_hsv(h, s * 0.8, v * 1.2).lerp(glow_c, 0.08),
+			{"blotch": 0.55, "rim_strength": 0.5, "rim_color": glow_c, "emission_color": glow_c, "emission_energy": 0.15}),
 		"glow": KaijuModel._mat(glow_c * 0.4, {"emission_color": glow_c, "emission_energy": 2.4, "rim_strength": 0.0, "blotch": 0.0}),
 		"eye": KaijuModel._mat(eye_c * 0.4, {"emission_color": eye_c, "emission_energy": 3.0, "rim_strength": 0.0, "blotch": 0.0}),
 	}
