@@ -183,6 +183,7 @@ func use_weapon(side: String) -> void:
 	var cost := weapon_cost(side)
 	if cost > 0.0:
 		player._spend(cost)
+	player.crew.record_use(side, _weapon(side))
 	punch_bloom = 1.0
 	match _weapon(side):
 		"plasma": _fire_plasma(side)

@@ -138,6 +138,35 @@ func side_locked(side: String) -> bool:
 	var i := 0 if side == "left" else 1
 	return ejected_idx == i and lock_timer > 0.0
 
+func seat_for_side(side: String) -> int:
+	var seat := 0 if side == "left" else 1
+	return 1 - seat if ejected_idx == seat else seat
+
+func pilot_for_side(side: String) -> Pilot:
+	if pilots.is_empty():
+		return null
+	return pilots[mini(seat_for_side(side), pilots.size() - 1)]
+
+func record_use(side: String, weapon_id: String) -> void:
+	if side == "special":
+		for active_pilot in active_pilots():
+			active_pilot.train_weapon(weapon_id, 0.1)
+		return
+	var side_pilot: Pilot = pilot_for_side(side)
+	if side_pilot:
+		side_pilot.train_weapon(weapon_id, 0.05)
+
+func record_hit(side: String, damage: float) -> void:
+	var weapon_id: String = player.gear.special_id if side == "special" else player.gear._weapon(side)
+	var training := clampf(damage * 0.025, 0.1, 2.0)
+	if side == "special":
+		for active_pilot in active_pilots():
+			active_pilot.train_weapon(weapon_id, training)
+		return
+	var side_pilot: Pilot = pilot_for_side(side)
+	if side_pilot:
+		side_pilot.train_weapon(weapon_id, training)
+
 func _prof() -> float:
 	var sp := solo_pilot()
 	return sp.proficiency / 100.0 if sp != null else 1.0

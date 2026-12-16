@@ -165,7 +165,7 @@ func _on_health_changed(current: float, maximum: float) -> void:
 		fill.bg_color = Color.RED
 	label.text = "%s  %d / %d" % [jaeger_name, current, maximum]
 
-func _on_hit_taken(softened: bool) -> void:
+func _on_hit_taken(softened: bool, _kind := "") -> void:
 	if flash_tween:
 		flash_tween.kill()
 	flash.visible = true

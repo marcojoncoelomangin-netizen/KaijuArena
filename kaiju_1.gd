@@ -451,6 +451,8 @@ func _impact_structures(speed: float) -> void:
 func _tick_timers(delta: float) -> void:
 	grapple.tick_timers(delta)
 	slow_time = maxf(slow_time - delta, 0.0)
+	if slow_time <= 0.0:
+		slow_mult = 1.0
 	attack_timer -= delta
 	retreat_timer -= delta
 	state_timer -= delta
@@ -471,6 +473,10 @@ func _tick_timers(delta: float) -> void:
 			health = minf(health + max_health * 0.015 * regen_acc, max_health * 0.7)
 			regen_acc = 0.0
 			health_changed.emit(health, max_health)
+
+func apply_slow(multiplier: float, duration: float, _refresh := false) -> void:
+	slow_mult = minf(slow_mult, clampf(multiplier, 0.1, 1.0))
+	slow_time = maxf(slow_time, duration)
 
 func _speed_factor() -> float:
 	return mood_speed * (1.25 if enraged else 1.0) * lerpf(0.92, 1.1, float(g.aggression)) \

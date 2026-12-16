@@ -135,8 +135,11 @@ func setup(g: Gear, p) -> void:
 	player = p
 
 func build() -> void:
-	if gear.special_id == "cryo":
-		_build_cryo()
+	match gear.special_id:
+		"cryo":
+			_build_cryo()
+			_build_special_mount("cryo")
+		"winch", "pulse", "barrier", "rocketpod", "silo": _build_special_mount(gear.special_id)
 
 func weapon_name(id: String) -> String:
 	return WEAPON_LABELS.get(id, "Fist")
@@ -208,6 +211,112 @@ func _box_node(size: Vector3, color: Color) -> MeshInstance3D:
 	mi.material_override = _mat(color)
 	get_tree().current_scene.add_child(mi)
 	return mi
+
+func _detail_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	part.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = 0.38
+	material.roughness = 0.86
+	part.material_override = material
+	part.position = pos
+	parent.add_child(part)
+	return part
+
+func _industrial_material(color: Color, metallic := 0.55) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.metallic = metallic
+	material.roughness = 0.82
+	return material
+
+func _rivet(parent: Node3D, pos: Vector3, radius := 0.11) -> void:
+	var bolt := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	bolt.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.57, 0.48, 0.32)
+	material.metallic = 0.68
+	material.roughness = 0.7
+	bolt.material_override = material
+	bolt.position = pos
+	parent.add_child(bolt)
+
+func _dress_weapon(parent: Node3D, id: String, size: Vector3) -> void:
+	var width: float = maxf(size.x, 0.8)
+	var height: float = maxf(size.y, 0.65)
+	var length: float = maxf(size.z, 2.4)
+	var armor := Color(0.43, 0.32, 0.2) if id in ["chainfist", "piledriver", "drill"] else Color(0.32, 0.37, 0.37)
+	_detail_box(parent, Vector3(0, height * 0.5 + 0.12, -length * 0.34),
+		Vector3(width * 0.76, 0.2, length * 0.38), armor)
+	_detail_box(parent, Vector3(-width * 0.53, 0, -length * 0.38),
+		Vector3(0.13, height * 0.78, length * 0.72), Color(0.18, 0.2, 0.19))
+	_detail_box(parent, Vector3(width * 0.53, 0, -length * 0.38),
+		Vector3(0.13, height * 0.78, length * 0.72), Color(0.2, 0.22, 0.21))
+	var band_y := height * 0.5 + 0.24
+	for i in range(5):
+		var x := -width * 0.3 + float(i) * width * 0.15
+		var stripe := _detail_box(parent, Vector3(x, band_y, -length * 0.34),
+			Vector3(maxf(width * 0.065, 0.09), 0.035, length * 0.32),
+			Color(0.1, 0.11, 0.1) if i % 2 == 0 else Color(0.88, 0.55, 0.16))
+		stripe.rotation_degrees.y = -24.0
+	for x in [-width * 0.42, width * 0.42]:
+		for z in [-length * 0.08, -length * 0.62]:
+			_rivet(parent, Vector3(x, height * 0.5 + 0.23, z), 0.1)
+	for i in range(4):
+		_detail_box(parent, Vector3(width * 0.2, -height * 0.5 - 0.08, -length * 0.25 - i * 0.18),
+			Vector3(width * 0.32, 0.07, 0.09), Color(0.09, 0.1, 0.09))
+
+func _build_special_mount(id: String) -> void:
+	var colors := {"winch": Color(0.54, 0.35, 0.12), "pulse": Color(0.2, 0.35, 0.4),
+		"barrier": Color(0.3, 0.39, 0.4), "rocketpod": Color(0.48, 0.29, 0.14),
+		"silo": Color(0.4, 0.31, 0.17), "cryo": Color(0.32, 0.42, 0.44)}
+	var base_color: Color = colors.get(id, Color(0.3, 0.32, 0.31))
+	for x in [-3.6, 3.6]:
+		var pod := _detail_box(player.camera, Vector3(x, 2.0, -4.1), Vector3(1.55, 1.5, 3.2), base_color)
+		_detail_box(pod, Vector3(0, 0.82, 0), Vector3(1.25, 0.14, 2.6), Color(0.16, 0.18, 0.18))
+		_detail_box(pod, Vector3(0, 0.92, -0.55), Vector3(0.84, 0.08, 1.15), Color(0.83, 0.51, 0.14))
+		for z in [-1.15, -0.75, -0.35, 0.05, 0.45]:
+			_detail_box(pod, Vector3(0.68, 0.05, z), Vector3(0.12, 0.78, 0.18), Color(0.09, 0.1, 0.09))
+		for y in [0.48, -0.48]:
+			_rivet(pod, Vector3(-0.73, y, -0.9), 0.1)
+			_rivet(pod, Vector3(0.73, y, -0.9), 0.1)
+		if id == "winch":
+			var spool := MeshInstance3D.new()
+			var drum := CylinderMesh.new()
+			drum.top_radius = 0.52
+			drum.bottom_radius = 0.52
+			drum.height = 0.56
+			spool.mesh = drum
+			spool.material_override = _industrial_material(Color(0.16, 0.18, 0.18), 0.6)
+			spool.rotation_degrees.z = 90.0
+			spool.position = Vector3(0, -0.05, -0.9)
+			pod.add_child(spool)
+		elif id in ["rocketpod", "silo"]:
+			for row in range(2):
+				for col in range(3):
+					var port := _detail_box(pod, Vector3(-0.4 + col * 0.4, -0.3 + row * 0.4, -1.72),
+						Vector3(0.22, 0.22, 0.12), Color(0.08, 0.1, 0.1))
+					port.material_override = _industrial_material(Color(0.08, 0.1, 0.1), 0.42)
+		elif id == "cryo":
+			var tank := MeshInstance3D.new()
+			var cylinder := CylinderMesh.new()
+			cylinder.top_radius = 0.45
+			cylinder.bottom_radius = 0.45
+			cylinder.height = 1.25
+			tank.mesh = cylinder
+			tank.material_override = _industrial_material(Color(0.22, 0.34, 0.37))
+			tank.position = Vector3(0, -0.05, -0.95)
+			pod.add_child(tank)
+			for y in [-0.52, -0.2, 0.12, 0.44]:
+				_detail_box(pod, Vector3(0.51, y, -0.95), Vector3(0.18, 0.1, 0.15), Color(0.68, 0.59, 0.36))
 
 func _cyl_node(radius: float, height: float, color: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -282,58 +391,59 @@ func style_weapon(side: String, id: String) -> bool:
 		"chainfist":
 			bm.size = Vector3(1.95, 1.95, 3.3)
 			mat.albedo_color = Color(0.22, 0.23, 0.27)
-			mat.metallic = 0.92
-			mat.roughness = 0.28
+			mat.metallic = 0.62
+			mat.roughness = 0.82
 			mat.emission_enabled = true
 			mat.emission = Color(1.0, 0.42, 0.1)
 			mat.emission_energy_multiplier = 0.35
 		"arcwhip":
 			bm.size = Vector3(0.65, 0.65, 5.2)
 			mat.albedo_color = Color(0.12, 0.18, 0.28)
-			mat.metallic = 0.7
-			mat.roughness = 0.2
+			mat.metallic = 0.5
+			mat.roughness = 0.78
 			mat.emission_enabled = true
 			mat.emission = Color(0.25, 0.85, 1.0)
-			mat.emission_energy_multiplier = 2.0
+			mat.emission_energy_multiplier = 0.7
 		"rocketfist":
 			bm.size = Vector3(2.25, 2.25, 3.1)
 			mat.albedo_color = Color(0.55, 0.24, 0.14)
-			mat.metallic = 0.75
-			mat.roughness = 0.3
+			mat.metallic = 0.5
+			mat.roughness = 0.8
 			mat.emission_enabled = true
 			mat.emission = Color(1.0, 0.45, 0.08)
-			mat.emission_energy_multiplier = 1.4
+			mat.emission_energy_multiplier = 0.65
 		"harpoon":
 			bm.size = Vector3(0.75, 0.75, 6.4)
 			mat.albedo_color = Color(0.78, 0.62, 0.22)
-			mat.metallic = 0.88
-			mat.roughness = 0.24
+			mat.metallic = 0.62
+			mat.roughness = 0.78
 		"shield":
 			bm.size = Vector3(4.2, 5.2, 0.75)
 			mat.albedo_color = Color(0.24, 0.42, 0.64)
-			mat.metallic = 0.88
-			mat.roughness = 0.22
+			mat.metallic = 0.62
+			mat.roughness = 0.8
 			mat.emission_enabled = true
 			mat.emission = Color(0.2, 0.65, 1.0)
-			mat.emission_energy_multiplier = 0.45
+			mat.emission_energy_multiplier = 0.25
 		"piledriver":
 			bm.size = Vector3(2.7, 2.7, 5.6)
 			mat.albedo_color = Color(0.35, 0.26, 0.18)
-			mat.metallic = 0.9
-			mat.roughness = 0.28
+			mat.metallic = 0.62
+			mat.roughness = 0.82
 			mat.emission_enabled = true
 			mat.emission = Color(1.0, 0.55, 0.1)
-			mat.emission_energy_multiplier = 1.25
+			mat.emission_energy_multiplier = 0.6
 		"drill":
 			bm.size = Vector3(1.6, 0.46, 7.6)
 			mat.albedo_color = Color(0.72, 0.48, 0.16)
-			mat.metallic = 0.92
-			mat.roughness = 0.2
+			mat.metallic = 0.68
+			mat.roughness = 0.8
 			mat.emission_enabled = true
 			mat.emission = Color(1.0, 0.5, 0.08)
-			mat.emission_energy_multiplier = 1.5
+			mat.emission_energy_multiplier = 0.6
 	fist.mesh = bm
 	fist.material_override = mat
+	_dress_weapon(fist, id, bm.size)
 	return true
 
 func use_weapon(side: String, id: String) -> void:

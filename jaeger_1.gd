@@ -2,7 +2,7 @@ extends CharacterBody3D
 
 signal health_changed(current: float, maximum: float)
 signal stamina_changed(current: float, maximum: float, stunned: bool)
-signal hit_taken(softened: bool)
+signal hit_taken(softened: bool, kind: String)
 signal parts_changed(parts: Dictionary)
 signal overload_warning(text: String, level: int)
 signal reactor_blast

@@ -140,6 +140,13 @@ func personality_name() -> String:
 func xp_needed() -> float:
 	return 100.0 * level
 
+func weapon_skill(weapon_id: String) -> float:
+	return float(weapon_prof.get(weapon_id, 0.0))
+
+func train_weapon(weapon_id: String, amount: float) -> void:
+	var current := weapon_skill(weapon_id)
+	weapon_prof[weapon_id] = minf(current + amount * lerpf(1.0, 0.3, current / 100.0), 100.0)
+
 func add_xp(amount: float) -> int:
 	if level >= MAX_LEVEL:
 		return 0
