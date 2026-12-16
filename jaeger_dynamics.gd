@@ -59,7 +59,7 @@ var gust_cd := 8.0
 
 func setup(player: CharacterBody3D, jg) -> void:
 	p = player
-	mass = 1.0
+	mass = jg.weight() if jg != null else 1.0
 	head_base_y = p.head.position.y
 
 func max_speed() -> float:
