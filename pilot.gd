@@ -3,12 +3,6 @@ extends RefCounted
 
 const MAX_TRAITS := 3
 const MAX_LEVEL := 4
-const BACKSTORIES := [
-	"Raised in a coastal evacuation zone.",
-	"A former dock worker from a shattered port.",
-	"Joined after a family member served in the Corps.",
-	"Survived a kaiju attack as a child.",
-]
 
 const FIRST_NAMES := [
 	"Rin", "Marcus", "Aroha", "Kenji", "Elena", "Tane", "Mei", "Viktor",
@@ -68,6 +62,15 @@ const WEAPON_NAMES := {"fist": "Fists", "plasma": "Plasma", "sword": "Blade",
 	"winch": "Winch", "cryo": "Cryo Mist",
 	"pulse": "Shock Pulse", "barrier": "Barrier", "rocketpod": "Rocket Pod", "silo": "Missile Silo"}
 
+const BACKSTORIES := [
+	"Former navy helicopter pilot.", "Grew up in a coastal evacuation camp.",
+	"Ex-firefighter who wanted to fight back.", "Academy graduate, top of the simulator boards.",
+	"Lost family in an early kaiju attack.", "Former deep-sea welder on the Wall project.",
+	"Transferred from a decommissioned Jaeger program.", "Ran rescue boats during the first breach.",
+	"Combat engineer turned pilot.", "Child of two Jaeger technicians.",
+	"Former professional kickboxer.", "Volunteered the day the Shatterdome opened.",
+]
+
 const FX_LABELS := {
 	"punch_damage": "punch damage",
 	"punch_cooldown": "punch cooldown",
@@ -108,9 +111,9 @@ var loyalty := 50.0
 var ambition := 50.0
 var proficiency := 40.0          # solo piloting skill (separate from the pair's drift)
 var backstory := ""
-var morale := 60.0
-var fear := 0.0
-var weapon_prof: Dictionary = {}
+var morale := 60.0               # emotional state, 0 (broken) - 100 (elated)
+var fear := 10.0                 # lingering fear carried between fights; recovers slowly
+var weapon_prof := {}            # weapon id -> 0-100
 var fatigue := 0.0               # 0-100, recovers while resting at a dome
 var fights := 0                  # combat experience
 var bond := 50.0                 # how they feel about their current partner
