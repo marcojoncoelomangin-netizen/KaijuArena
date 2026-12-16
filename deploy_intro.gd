@@ -97,7 +97,7 @@ func _build_ui() -> void:
 	hex_mat = ShaderMaterial.new()
 	hex_mat.shader = HEX_BOOT
 	hex_mat.set_shader_parameter("tint", Color(0.03, 0.12, 0.38, BLUE_ALPHA))
-	hex_mat.set_shader_parameter("edge", UiStyle.ACCENT)
+	hex_mat.set_shader_parameter("edge", Color(1.0, 0.58, 0.18))   # orange optics lattice
 	hex.material = hex_mat
 	hex.visible = false
 	layer.add_child(hex)

@@ -7,7 +7,7 @@ uniform float progress : hint_range(0.0, 1.0) = 0.0;   // 0 = every cell closed,
 uniform float cells_tall = 9.0;
 uniform float aspect = 1.7778;
 uniform vec4 tint : source_color = vec4(0.03, 0.12, 0.38, 0.9);
-uniform vec4 edge : source_color = vec4(0.45, 0.85, 1.0, 1.0);
+uniform vec4 edge : source_color = vec4(1.0, 0.58, 0.18, 1.0);
 uniform float grid_alpha = 0.35;                       // lattice strength while still closed
 
 const vec2 S = vec2(1.0, 1.7320508);
