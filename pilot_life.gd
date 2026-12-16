@@ -203,10 +203,17 @@ func close_summary(j: Jaeger, hull_left: float) -> void:
 		if won and both_aboard and not s.escort:
 			ra.kills += 1
 			rb.kills += 1
+			if int(ra.kills) == 1:
+				Pilot.add_shared_memory(a, b, "Their first kill together, at %s." % s.where)
 		Pilot.bond_change(a, b, 3.0 if won else 1.0)
 		if hull_left < 35.0 and both_aboard:
 			Pilot.bond_change(a, b, 4.0)
 			s.lines.append("%s and %s came through a close call together." % [a.name, b.name])
+			Pilot.add_shared_memory(a, b, "Came through a close call at %s together." % s.where)
+		# A close relationship lifts them after a win
+		if won and a.relation_kind(b) in ["friend", "dating", "married", "sibling"]:
+			a.shift_mood(2.0)
+			b.shift_mood(2.0)
 		_check_unlocks(j, s)
 
 	s["drift_after"] = j.drift if j.pilots.size() == 2 else s.drift_before
@@ -317,7 +324,8 @@ func _refuses(p: Pilot) -> bool:
 	return randf() < clampf(risk, 0.0, 0.8)
 
 func _pair_drift_gain(a: Pilot, b: Pilot, amount: float) -> float:
-	var g := amount * (1.0 + (a.own_bonus("drift_growth") + b.own_bonus("drift_growth")) * 0.5)
+	var g := amount * (1.0 + (a.own_bonus("drift_growth") + b.own_bonus("drift_growth")) * 0.5
+		+ a.relation_bonus(b, "drift_growth"))
 	if Pilot.has_tag(a, b, "romance"):
 		g *= 1.25
 	var r := a.relation(b)
@@ -361,6 +369,8 @@ func _act_conversation(a: Pilot, b: Pilot) -> String:
 		return "%s and %s argued; they see the world very differently." % [a.name, b.name]
 	if a.affinity(b) >= 70.0 and not Pilot.has_tag(a, b, "friends"):
 		Pilot.tag(a, b, "friends")
+		if a.relation_kind(b) in ["coworker", "comrade"]:
+			Pilot.set_relation_kind(a, b, "friend")
 		return "%s and %s talked late into the night. They're close friends now." % [a.name, b.name]
 	return "%s and %s talked. They get along a little better (%s)." % [a.name, b.name,
 		Pilot.relation_label(a.affinity(b))]
@@ -380,6 +390,11 @@ func _act_date(a: Pilot, b: Pilot) -> String:
 		b.shift_mood(12.0)
 		if Pilot.has_tag(a, b, "dated"):
 			Pilot.tag(a, b, "romance")
+			if Pilot.can_be_couple(a, b):
+				if a.relation_kind(b) == "dating" and a.affinity(b) >= 85.0:
+					Pilot.set_relation_kind(a, b, "married")
+					return "%s and %s got married." % [a.name, b.name]
+				Pilot.set_relation_kind(a, b, "dating")
 			return "%s and %s are officially together." % [a.name, b.name]
 		Pilot.tag(a, b, "dated")
 		return "%s and %s went out. It went really well." % [a.name, b.name]

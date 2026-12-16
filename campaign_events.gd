@@ -10,7 +10,7 @@ const COOLDOWN := 120.0        # hours before the same event can happen again
 const EVENTS := {
 	# Pilot events
 	"argue": 3.0, "refuse_training": 2.0, "mentor": 2.0, "reassignment": 2.0,
-	"friends": 2.0, "struggle": 3.0,
+	"friends": 2.0, "struggle": 3.0, "siblings": 2.0, "couple": 2.5,
 	# Dome events
 	"defects": 2.0, "samples": 1.5, "celebrate": 2.5, "recruits_arrive": 1.5,
 	"memorial": 4.0, "shortage": 2.0,
@@ -280,6 +280,74 @@ func _card_friends(d: Dictionary) -> Dictionary:
 	a.log_event(_day(), "Became close friends with %s." % b.name)
 	b.log_event(_day(), "Became close friends with %s." % a.name)
 	return {"title": "DOME", "text": "%s and %s have become inseparable friends. Their drift grows faster now." % [a.name, b.name]}
+
+# A flying pair whose relationship is one of the given kinds, if any
+func _kind_pair(kinds: Array) -> Array:
+	for j in gs.living_jaegers():
+		if j.pilots.size() < 2:
+			continue
+		var a: Pilot = j.pilots[0]
+		var b: Pilot = j.pilots[1]
+		if a.relation_kind(b) in kinds:
+			return [a, b]
+	return []
+
+func _check_siblings() -> Dictionary:
+	var pair := _kind_pair(["sibling"])
+	if pair.is_empty():
+		return {}
+	return {"a": pair[0].uid, "b": pair[1].uid}
+
+func _card_siblings(d: Dictionary) -> Dictionary:
+	var a := _pilot(d.a)
+	var b := _pilot(d.b)
+	return {"title": "FAMILY", "text": "%s and %s are siblings, and the whole dome knows it. An old argument resurfaced in the mess hall." % [a.name, b.name],
+		"choices": ["Let them sort it out", "Send them on leave together (40 funds)"]}
+
+func _apply_siblings(d: Dictionary, c: int) -> String:
+	var a := _pilot(d.a)
+	var b := _pilot(d.b)
+	if a == null or b == null:
+		return "It passed."
+	if c == 0:
+		Pilot.bond_change(a, b, -3.0)
+		return "%s and %s argued, but they are family. They will get over it." % [a.name, b.name]
+	if gs.funds < 40.0:
+		return "There was no money for leave."
+	gs.funds -= 40.0
+	Pilot.bond_change(a, b, 6.0)
+	a.shift_mood(6.0)
+	b.shift_mood(6.0)
+	Pilot.add_shared_memory(a, b, "Took leave together and patched things up.")
+	return "%s and %s took leave together. They came back closer." % [a.name, b.name]
+
+func _check_couple() -> Dictionary:
+	var pair := _kind_pair(["dating", "married"])
+	if pair.is_empty():
+		return {}
+	return {"a": pair[0].uid, "b": pair[1].uid}
+
+func _card_couple(d: Dictionary) -> Dictionary:
+	var a := _pilot(d.a)
+	var b := _pilot(d.b)
+	if a.relation_kind(b) == "married":
+		return {"title": "MARRIED PILOTS", "text": "%s and %s are married and fly the same Jaeger. Command wonders whether that is wise." % [a.name, b.name],
+			"choices": ["Keep them paired", "Split them up"]}
+	return {"title": "NEW COUPLE", "text": "%s and %s have started seeing each other. The other pilots have noticed." % [a.name, b.name],
+		"choices": ["Encourage it", "Tell them to keep it professional"]}
+
+func _apply_couple(d: Dictionary, c: int) -> String:
+	var a := _pilot(d.a)
+	var b := _pilot(d.b)
+	if a == null or b == null:
+		return "It passed."
+	if c == 0:
+		Pilot.bond_change(a, b, 5.0)
+		a.shift_mood(5.0)
+		b.shift_mood(5.0)
+		return "%s and %s were left to it. Their bond deepened." % [a.name, b.name]
+	Pilot.bond_change(a, b, -4.0)
+	return "Command told %s and %s to keep it professional. It stung." % [a.name, b.name]
 
 func _check_struggle() -> Dictionary:
 	var cands := _home_pilots().filter(func(p): return p.fear >= 45.0)

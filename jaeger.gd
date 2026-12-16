@@ -113,6 +113,10 @@ func mark_text() -> String:
 func armor_mult() -> float:
 	return lerpf(1.08, 0.92, clampf((height - 45.0) / 40.0, 0.0, 1.0))
 
+## Relative mass for combat physics: 1.0 is a 60 m, strength-100 frame.
+func weight() -> float:
+	return pow(height / 60.0, 1.2) * lerpf(0.9, 1.1, clampf(strength / 150.0, 0.0, 1.0))
+
 func head_y() -> float:
 	return 8.0 * height / 60.0
 
@@ -217,4 +221,7 @@ func bonus(key: String, list: Array = []) -> float:
 		var v: String = str(src[0].relation(src[1]).get("veteran", ""))
 		if v != "" and Pilot.VETERAN_TRAITS.has(v):
 			total += float(Pilot.VETERAN_TRAITS[v].fx.get(key, 0.0))
+		var kind: String = str(src[0].relation(src[1]).get("kind", ""))
+		if Pilot.RELATION_KINDS.has(kind):
+			total += float(Pilot.RELATION_KINDS[kind].fx.get(key, 0.0))
 	return total

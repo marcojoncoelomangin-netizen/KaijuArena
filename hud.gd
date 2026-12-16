@@ -53,6 +53,14 @@ var blast_flash: ColorRect
 var black_rects: Array = []
 var black_a: Array = [0.0, 0.0]
 
+# Each half of the HUD belongs to one pilot's hemisphere: left seat red, right seat blue
+const LEFT_COL := CockpitFrame.LEFT_COL
+const RIGHT_COL := CockpitFrame.RIGHT_COL
+var back_l := StyleBoxFlat.new()
+var back_r := StyleBoxFlat.new()
+var frame: CockpitFrame
+var prev_head := -1.0
+
 func _ready() -> void:
 	add_to_group("hud")
 	flash.color = Color(1, 0, 0, 0)          # keep this first so the screen never starts red
@@ -63,11 +71,19 @@ func _ready() -> void:
 	back.set_border_width_all(1)
 	back.border_color = Color(0.7, 0.8, 0.85)
 	bar.add_theme_stylebox_override("fill", fill)
-	bar.add_theme_stylebox_override("background", back)
+	back_l = back.duplicate()
+	back_l.border_color = LEFT_COL
+	back_r = back.duplicate()
+	back_r.border_color = RIGHT_COL
+	bar.add_theme_stylebox_override("background", back_l)
 
 	stamina_fill.bg_color = Color.GOLD
 	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
-	stamina_bar.add_theme_stylebox_override("background", back)
+	stamina_bar.add_theme_stylebox_override("background", back_l)
+	label.add_theme_color_override("font_color", LEFT_COL)
+
+	frame = CockpitFrame.new()
+	get_parent().add_child.call_deferred(frame)
 
 	if GameState.arena_active and GameState.arena_jaeger:
 		jaeger_name = GameState.arena_jaeger.name.to_upper()
@@ -200,6 +216,7 @@ func _build_kaiju_panel() -> void:
 
 	k_name = Label.new()
 	k_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	k_name.add_theme_color_override("font_color", RIGHT_COL)
 	box.add_child(k_name)
 
 	k_bar = ProgressBar.new()
@@ -207,11 +224,12 @@ func _build_kaiju_panel() -> void:
 	k_bar.show_percentage = false
 	k_fill.bg_color = Color.CRIMSON
 	k_bar.add_theme_stylebox_override("fill", k_fill)
-	k_bar.add_theme_stylebox_override("background", back)
+	k_bar.add_theme_stylebox_override("background", back_r)
 	box.add_child(k_bar)
 
 	k_status = Label.new()
 	k_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	k_status.add_theme_color_override("font_color", RIGHT_COL)
 	box.add_child(k_status)
 
 	margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -257,21 +275,24 @@ func _build_crew_panel() -> void:
 
 	crew_head = Label.new()
 	crew_head.text = "CREW   [Z] eject L   [C] eject R"
+	crew_head.add_theme_color_override("font_color", LEFT_COL)
 	box.add_child(crew_head)
 	for i in 2:
 		var l := Label.new()
+		l.add_theme_color_override("font_color", LEFT_COL if i == 0 else RIGHT_COL)
 		box.add_child(l)
 		crew_labels.append(l)
 
 	strain_label = Label.new()
 	strain_label.visible = false
+	strain_label.add_theme_color_override("font_color", LEFT_COL)
 	box.add_child(strain_label)
 	strain_bar = ProgressBar.new()
 	strain_bar.custom_minimum_size = Vector2(160, 8)
 	strain_bar.show_percentage = false
 	strain_bar.visible = false
 	strain_bar.add_theme_stylebox_override("fill", strain_fill)
-	strain_bar.add_theme_stylebox_override("background", back)
+	strain_bar.add_theme_stylebox_override("background", back_l)
 	box.add_child(strain_bar)
 
 	margin.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -328,15 +349,33 @@ func _on_parts_changed(parts: Dictionary) -> void:
 	for id in part_labels:
 		var v: float = parts[id]
 		var l: Label = part_labels[id]
+		var col := RIGHT_COL if v > 66.0 else (Color.ORANGE if v > 33.0 else Color.RED)
 		if v <= 0.0:
 			l.text = "%s X" % PART_SHORT[id]
-			l.modulate = Color(0.6, 0.1, 0.1)
+			col = Color(0.6, 0.1, 0.1)
 		else:
 			l.text = "%s %d" % [PART_SHORT[id], int(v)]
-			l.modulate = Color.WHITE if v > 66.0 else (Color.ORANGE if v > 33.0 else Color.RED)
+		l.add_theme_color_override("font_color", col)
 	head_cond = float(parts["head"]) / 100.0
+	_head_damage_fx(head_cond)
 	if k_max > 0.0:
 		_on_kaiju_health(k_cur, k_max)         # refresh the kaiju readout quality
+
+# Heavy head hits throw sparks across the canopy; crossing into the blind band cracks it
+func _head_damage_fx(head_now: float) -> void:
+	if frame == null or not is_instance_valid(frame):
+		return
+	frame.head = head_now
+	if prev_head >= 0.0:
+		var drop := prev_head - head_now
+		if drop >= 0.06:
+			frame.burst(clampi(int(drop * 160.0), 8, 45))
+		if prev_head > 0.35 and head_now <= 0.35:
+			frame.crack(3)
+			frame.burst(40)
+		elif prev_head > 0.6 and head_now <= 0.6:
+			frame.crack(1)
+	prev_head = head_now
 
 # ---------- Overload panel (top centre) ----------
 func _build_overload_panel() -> void:
@@ -383,13 +422,14 @@ func _build_balance_panel() -> void:
 	var box := VBoxContainer.new()
 	margin.add_child(box)
 	bal_label = Label.new()
+	bal_label.add_theme_color_override("font_color", LEFT_COL)
 	box.add_child(bal_label)
 	bal_bar = ProgressBar.new()
 	bal_bar.custom_minimum_size = Vector2(140, 8)
 	bal_bar.show_percentage = false
 	bal_bar.max_value = 100.0
 	bal_bar.add_theme_stylebox_override("fill", bal_fill)
-	bal_bar.add_theme_stylebox_override("background", back)
+	bal_bar.add_theme_stylebox_override("background", back_l)
 	box.add_child(bal_bar)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 
@@ -427,10 +467,11 @@ func _process(delta: float) -> void:
 			var side := "L" if i == 0 else "R"
 			var l := crew_labels[i]
 			var seat_empty := crew.both_ejected or crew.ejected_idx == i
+			var seat_col := LEFT_COL if i == 0 else RIGHT_COL
 
 			if crew.ejecting_idx == i and not crew.both_ejected:
 				l.text = "%s  %s  EJECTING %.1fs" % [side, p.name, crew.eject_timer]
-				l.modulate = Color(1.0, 0.6, 0.1)
+				l.add_theme_color_override("font_color", Color(1.0, 0.6, 0.1))
 				# The feed flickers out as the seat fires
 				var progress := 1.0 - crew.eject_timer / Crew.EJECT_TIME
 				black_a[i] = randf_range(0.0, 0.5) * (0.3 + progress)
@@ -441,14 +482,19 @@ func _process(delta: float) -> void:
 					l.text = "%s  -- SEAT EMPTY --  side offline %.1fs" % [side, crew.lock_timer]
 				else:
 					l.text = "%s  -- SEAT EMPTY --  (%s ejected)" % [side, p.name]
-				l.modulate = Color(1.0, 0.25, 0.25)
+				l.add_theme_color_override("font_color", Color(1.0, 0.25, 0.25))
 				black_a[i] = move_toward(black_a[i], 1.0, delta * 8.0)
 			else:
 				var tag := "  SOLO" if crew.solo() else ""
 				l.text = "%s  %s  Lv%d  [%s]%s" % [side, p.name, p.level, p.personality_name(), tag]
-				l.modulate = Color.WHITE
+				l.add_theme_color_override("font_color", seat_col)
+				if float(crew.rabbit_depth[i]) > 0.0:
+					l.text = "%s  %s  CHASING THE RABBIT %d%%  hold [X]" % [side, p.name, int(crew.rabbit_depth[i])]
+					l.add_theme_color_override("font_color", Color(1.0, 0.65, 0.3).lerp(seat_col, 0.5 + 0.5 * sin(t * 10.0)))
 				black_a[i] = move_toward(black_a[i], 0.0, delta * 8.0)
 			black_rects[i].modulate.a = black_a[i]
+			if frame != null and is_instance_valid(frame):
+				frame.seat_dark[i] = black_a[i]
 
 		var hint := ""
 		if player_ref.overload_available():

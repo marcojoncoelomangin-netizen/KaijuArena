@@ -112,6 +112,7 @@ func build_pilot() -> void:
 	var t := "%s  Level %d (%s)\n%s. %s\n" % [p.name, p.level, xp_text, p.personality_name(),
 		Pilot.PERSONALITIES[p.personality].desc]
 	t += "%s\n" % p.backstory
+	t += "%s, %s. Before the program: %s.\n" % [p.gender_name(), p.nationality_name(), p.occupation]
 	t += "Assigned: %s\n" % (j.name if j != null else "Reserve pool")
 	t += "Fights %d   Confirmed kills %d   %s\n" % [p.fights, p.kills, "Veteran" if p.is_veteran() else "Rookie"]
 	t += "Mood: %s (morale %d, fear %d)\n" % [p.emotional_state(), int(p.morale), int(p.fear)]
@@ -144,9 +145,15 @@ func build_pilot() -> void:
 		for uid in p.relations:
 			var r: Dictionary = p.relations[uid]
 			var tags: Array = r.tags.filter(func(x): return x != "dated")
-			rel += "\n- %s: %s (%d)%s, drift %d%%%s" % [r.name, Pilot.relation_label(float(r.affinity)),
-				int(r.affinity), " [%s]" % ", ".join(tags) if not tags.is_empty() else "",
+			var kname: String = Pilot.RELATION_KINDS.get(str(r.get("kind", "")), {}).get("name", "Coworkers")
+			rel += "\n- %s: %s (%d), %s%s, drift %d%%%s" % [r.name, Pilot.relation_label(float(r.affinity)),
+				int(r.affinity), kname, " [%s]" % ", ".join(tags) if not tags.is_empty() else "",
 				int(r.drift), "  PARTNER" if uid == p.partner_uid else ""]
+			var past: String = str(r.get("past", ""))
+			if past != "":
+				rel += "\n    Shared past: %s" % past
+			for m in r.get("memories", []):
+				rel += "\n    Shared memory: %s" % str(m)
 		ui._label(rel)
 	if not p.history.is_empty():
 		ui._label("HISTORY\n" + "\n".join(p.history.slice(maxi(p.history.size() - 8, 0))))
